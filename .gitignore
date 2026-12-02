@@ -24,3 +24,6 @@ Thumbs.db
 
 # Local agent guidance
 AGENTS.md
+
+# Model snapshots
+/Past Versions/
