@@ -1,0 +1,577 @@
+[
+  {
+    "time": 1.6,
+    "title": "Court elevation",
+    "detail": "The tall white wing steps down to the display and the projecting red window band.",
+    "view": "elevation",
+    "image": "assets/references/ref-00-elevation.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 3.1,
+    "title": "Basket and arched roof",
+    "detail": "A clear backboard, green cantilever and blue post pad stand against the roof trusses.",
+    "view": "hoops",
+    "image": "assets/references/ref-01-hoops.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 6.8,
+    "title": "Covered end court",
+    "detail": "The canopy spans the far playing surface. White trusses spring from paired uprights.",
+    "view": "canopy",
+    "image": "assets/references/ref-02-canopy.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 8.7,
+    "title": "Cross-court markings",
+    "detail": "The opposite hoop, white centre circle and yellow lines establish the direction of play.",
+    "view": "cross",
+    "image": "assets/references/ref-03-cross.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 10.4,
+    "title": "Volleyball end",
+    "detail": "The net sits in front of three flagpoles and the long row of narrow trees.",
+    "view": "volley",
+    "image": "assets/references/ref-04-volley.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 12.6,
+    "title": "Glazed red wing",
+    "detail": "Two ribbons of glazing wrap the corner beside the bend in the track.",
+    "view": "bend",
+    "image": "assets/references/ref-05-bend.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 17.8,
+    "title": "Display and drinking taps",
+    "detail": "The white wing steps around a timber apron. The screen sits in a deep grey frame.",
+    "view": "screen",
+    "image": "assets/references/ref-06-screen.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 19.9,
+    "title": "Track to garden",
+    "detail": "A grey path leaves the track between the cedar deck and the drinking taps.",
+    "view": "threshold",
+    "image": "assets/references/ref-07-threshold.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 27.2,
+    "title": "Cedar deck",
+    "detail": "A timber platform wraps the trunk. Grey panels separate the two rows of windows.",
+    "view": "deck",
+    "image": "assets/references/ref-08-deck.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 34.2,
+    "title": "Palms and inscribed stone",
+    "detail": "The low planted island holds two palms and a light, veined boulder.",
+    "view": "palms",
+    "image": "assets/references/ref-09-palms.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 36.4,
+    "title": "Gallery approach",
+    "detail": "Open column bays connect the paving to the garden. The glazed gallery crosses overhead.",
+    "view": "gallery",
+    "image": "assets/references/ref-10-gallery.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 45.2,
+    "title": "Beneath the gallery",
+    "detail": "The red deck and trees continue through the open bays into the enclosed garden.",
+    "view": "passage",
+    "image": "assets/references/ref-11-passage.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "time": 52.4,
+    "title": "Garden from the passage",
+    "detail": "The masonry wing is on the left. The glazed corridors enclose the far and right sides.",
+    "view": "inside",
+    "image": "assets/references/ref-12-inside.jpg",
+    "group": "Playground video",
+    "video": "Playground + garden"
+  },
+  {
+    "file": "A_front.jpg",
+    "title": "A · Open entrance",
+    "detail": "The paired entrance piers frame the noticeboard at the back. The honor alcove is on the left as you enter.",
+    "view": "gate_aThreshold",
+    "image": "assets/references/ref-13-gate_athreshold.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "A_front_2.jpg",
+    "title": "A · Entrance and honor alcove",
+    "detail": "The A on the fascia, three steps and white trophy shelves register this room to the existing facade.",
+    "view": "gate_aWide",
+    "image": "assets/references/ref-14-gate_awide.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "A_inside_left_1.jpg",
+    "title": "A · Honor shelves",
+    "detail": "Looking left along the entrance glass, the shelves return around the end wall.",
+    "view": "gate_aHonor",
+    "image": "assets/references/ref-15-gate_ahonor.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "A_inside_left2.jpg",
+    "title": "A · Academic displays",
+    "detail": "The first panels on the left wall begin beside the honor alcove. Student models stand on tables beneath them.",
+    "view": "gate_aAcademic",
+    "image": "assets/references/ref-16-gate_aacademic.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "A_inside_forward_left.jpg",
+    "title": "A · Far left corner",
+    "detail": "Campus Activities, C.A.S and Major Events lead toward the rear opening. The wheeled noticeboard is on the right.",
+    "view": "gate_aFarLeft",
+    "image": "assets/references/ref-17-gate_afarleft.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "A_inside_forward_right.jpg",
+    "title": "A · Far right corner",
+    "detail": "The noticeboard and blue banner stand in front of the central rear wall. The Global Context panels are to the right.",
+    "view": "gate_aFarRight",
+    "image": "assets/references/ref-18-gate_afarright.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "A_inside_right_2.jpg",
+    "title": "A · Display screen",
+    "detail": "Looking toward the right wall, the screen separates Global Context from Service & Action.",
+    "view": "gate_aScreen",
+    "image": "assets/references/ref-19-gate_ascreen.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "A_inside_right_1.jpg",
+    "title": "A · Campus miniature",
+    "detail": "The glazed model case sits in the front-right corner, directly beside the entrance glass.",
+    "view": "gate_aMini",
+    "image": "assets/references/ref-20-gate_amini.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "D_inside_forward.jpg",
+    "title": "D · Anniversary display",
+    "detail": "Facing inward from the forecourt, the gold dates stand in front of frosted glazing and a row of potted palms.",
+    "view": "gate_dHall",
+    "image": "assets/references/ref-21-gate_dhall.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "D_inside_forward_left.jpg",
+    "title": "D · Reading-room glazing",
+    "detail": "Turning slightly left follows the frosted partition past the white round column. Shelving is visible above the frosting.",
+    "view": "gate_dBooks",
+    "image": "assets/references/ref-22-gate_dbooks.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "D_inside_left.jpg",
+    "title": "D · Curved window wall",
+    "detail": "The white sill curves around the near pavilion. The freestanding I ♥ WFLA letters face into the lobby.",
+    "view": "gate_dHeart",
+    "image": "assets/references/ref-23-gate_dheart.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "D_inside_back_left.jpg",
+    "title": "D · Forecourt glazing",
+    "detail": "The gold band appears reversed from indoors. The large palm marks the meeting of the front glass and the curved side glazing.",
+    "view": "gate_dBack",
+    "image": "assets/references/ref-24-gate_dback.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "file": "D_inside_right.jpg",
+    "title": "D · Kiosk and right-hand doors",
+    "detail": "The kiosk and chair sit on the right side of the entrance hall. The exterior glass is to the right in this view.",
+    "view": "gate_dRight",
+    "image": "assets/references/ref-25-gate_dright.jpg",
+    "group": "Lobby photographs",
+    "video": "Front gate"
+  },
+  {
+    "time": 5.65,
+    "title": "A Building facade",
+    "detail": "Four upper window rows, crimson piers and the recessed entrance.",
+    "view": "gate_facade",
+    "image": "assets/references/ref-26-gate_facade.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 6.48,
+    "title": "A and D from the forecourt",
+    "detail": "The two wood-clad entrance piers, red link and near D pavilion appear together.",
+    "view": "gate_link",
+    "image": "assets/references/ref-27-gate_link.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 14.77,
+    "title": "Garden display",
+    "detail": "The lawn edge, twin banners and freestanding display.",
+    "view": "gate_lawn",
+    "image": "assets/references/ref-28-gate_lawn.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 19.63,
+    "title": "Garden path",
+    "detail": "The red path and green court along the campus boundary.",
+    "view": "gate_path",
+    "image": "assets/references/ref-29-gate_path.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 28.15,
+    "title": "A · Forecourt elevation",
+    "detail": "The A entrance sits at the right end of the main facade as seen from the lawn.",
+    "view": "gate_facade",
+    "image": "assets/references/ref-30-gate_facade.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 38,
+    "title": "Folding front gate",
+    "detail": "The gatehouse canopy, scissor lattice and stone end pier.",
+    "view": "gate_gate",
+    "image": "assets/references/ref-31-gate_gate.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 42.4,
+    "title": "Forecourt paving",
+    "detail": "Dark stone bands lead past the flagpoles and parked cars.",
+    "view": "gate_axis",
+    "image": "assets/references/ref-32-gate_axis.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 53.64,
+    "title": "Rock garden",
+    "detail": "Scholar’s rocks, trimmed shrubs, a dark basin and the timber edge.",
+    "view": "gate_rock",
+    "image": "assets/references/ref-33-gate_rock.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 56.07,
+    "title": "Corner inscription",
+    "detail": "The vertical school name and ribbed red cladding.",
+    "view": "gate_corner",
+    "image": "assets/references/ref-34-gate_corner.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 61.42,
+    "title": "D · Near pavilion",
+    "detail": "The red drum returns into the entrance glazing beside the curved planting bed.",
+    "view": "gate_dwide",
+    "image": "assets/references/ref-35-gate_dwide.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 65.79,
+    "title": "Upper glazing",
+    "detail": "Round columns and diagonal roof members behind the glass.",
+    "view": "gate_truss",
+    "image": "assets/references/ref-36-gate_truss.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 68.94,
+    "title": "D · Entrance threshold",
+    "detail": "The mat and pair of front columns locate the entrance between the two rounded ends.",
+    "view": "gate_doors",
+    "image": "assets/references/ref-37-gate_doors.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "time": 72.68,
+    "title": "D · Kiosk through the entrance",
+    "detail": "The white kiosk and its chair are visible through the entrance, matching the labeled right-hand interior photograph.",
+    "view": "gate_dKioskOutside",
+    "image": "assets/references/ref-38-gate_dkioskoutside.jpg",
+    "group": "Forecourt video",
+    "video": "Front gate"
+  },
+  {
+    "title": "Masonry and glass corner",
+    "view": "gardenPhoto1",
+    "image": "assets/references/ref-39-gardenphoto1.jpg",
+    "file": "0a319b640249667fa203be508be1b7c3.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Deck junction and covered passage",
+    "view": "gardenPhoto2",
+    "image": "assets/references/ref-40-gardenphoto2.jpg",
+    "file": "0dc98e94bb12da95a9d4e865bc02c0d3.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Bamboo beside the masonry wing",
+    "view": "gardenPhoto3",
+    "image": "assets/references/ref-41-gardenphoto3.jpg",
+    "file": "321b59be178509346c1844c1c05903a8.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Banded wall and entrance wing",
+    "view": "gardenPhoto4",
+    "image": "assets/references/ref-42-gardenphoto4.jpg",
+    "file": "37216e783d02b9284eecd75433c77bc3.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Ceramic pots and small tree",
+    "view": "gardenPhoto5",
+    "image": "assets/references/ref-43-gardenphoto5.jpg",
+    "file": "4383347cf8fc7a39e1c19af1d2473cb9.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Pennant entrance and canopy",
+    "view": "gardenPhoto6",
+    "image": "assets/references/ref-44-gardenphoto6.jpg",
+    "file": "45cf5449c5a013c807cf10c0ce88bdbd.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Glazed L above the lawn",
+    "view": "gardenPhoto7",
+    "image": "assets/references/ref-45-gardenphoto7.jpg",
+    "file": "4a3cd1265e8db01774606c92dd42cdf5.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Enclosed display passage",
+    "view": "gardenPhoto8",
+    "image": "assets/references/ref-46-gardenphoto8.jpg",
+    "file": "4fdc6130b13794353a72b04d92beac92.jpg",
+    "detail": "The timber walls and end doors identify the passage. Its connection is estimated.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Upper galleries at the glazed L",
+    "view": "gardenPhoto9",
+    "image": "assets/references/ref-47-gardenphoto9.jpg",
+    "file": "5b86c13a8987b98c2e59b73c8e1a20ad.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Glazed corridor and violet floor strip",
+    "view": "gardenPhoto10",
+    "image": "assets/references/ref-48-gardenphoto10.jpg",
+    "file": "7488035ee010505d324ca7e3f3998090.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Covered passage from the deck",
+    "view": "gardenPhoto11",
+    "image": "assets/references/ref-49-gardenphoto11.jpg",
+    "file": "7d2428d94719c7fd9bf2ed89c3b75284.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Science wing window bays",
+    "view": "gardenPhoto12",
+    "image": "assets/references/ref-50-gardenphoto12.jpg",
+    "file": "7d95e48c0797df568138b6c33b991204.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Display wall along the entrance corridor",
+    "view": "gardenPhoto13",
+    "image": "assets/references/ref-51-gardenphoto13.jpg",
+    "file": "87bf539c9db043d233fc9a61f58c283d.jpg",
+    "detail": "Matched by the display wall and glazing. The exact bay is estimated.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Red end block and science entrance",
+    "view": "gardenPhoto14",
+    "image": "assets/references/ref-52-gardenphoto14.jpg",
+    "file": "9e92d4299f052b972979c4ea66c1a338.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Timber portal facing the courtyard",
+    "view": "gardenPhoto15",
+    "image": "assets/references/ref-53-gardenphoto15.jpg",
+    "file": "a27b3b422f39c6a8d481ad9ed3883d7e.jpg",
+    "detail": "Matched by the portal, hanging exit sign and glazing. The exact bay is estimated.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Service end of the corridor",
+    "view": "gardenPhoto16",
+    "image": "assets/references/ref-54-gardenphoto16.jpg",
+    "file": "a9eccda757d00d232f0b13104e0ae29c.jpg",
+    "detail": "Service doors and cabinet fittings are documented. Their junction is approximate.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Straight deck to the pennant entrance",
+    "view": "gardenPhoto17",
+    "image": "assets/references/ref-55-gardenphoto17.jpg",
+    "file": "bac35a9a779963cb0318410ad0b72b59.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Cross-deck to the science entrance",
+    "view": "gardenPhoto18",
+    "image": "assets/references/ref-56-gardenphoto18.jpg",
+    "file": "bd5751fdf118ce8c958880bd1b5dd7e7.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Upper floors over the pennant entrance",
+    "view": "gardenPhoto19",
+    "image": "assets/references/ref-57-gardenphoto19.jpg",
+    "file": "bf8523924ad6fa82d2e6e485488f4917.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Lawn and hedge at the glazed corner",
+    "view": "gardenPhoto20",
+    "image": "assets/references/ref-58-gardenphoto20.jpg",
+    "file": "c08eae9fd03ba0d1c4b6be39f2e72e91.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Red end block beside the passage",
+    "view": "gardenPhoto21",
+    "image": "assets/references/ref-59-gardenphoto21.jpg",
+    "file": "c8a59b105531b0ae3f0d58d2bc5a3822.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Multi-stem tree at the deck junction",
+    "view": "gardenPhoto22",
+    "image": "assets/references/ref-60-gardenphoto22.jpg",
+    "file": "cd3da18288d73eb72210135958ecaf34.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Purple science display behind glass",
+    "view": "gardenPhoto23",
+    "image": "assets/references/ref-61-gardenphoto23.jpg",
+    "file": "d14af3fc6cde7c37e888c6d2fda48324.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Punched windows and red pilaster",
+    "view": "gardenPhoto24",
+    "image": "assets/references/ref-62-gardenphoto24.jpg",
+    "file": "dfc32ad976c3df31d2de46fce72b4dd8.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Pennant wing beside the small tree",
+    "view": "gardenPhoto25",
+    "image": "assets/references/ref-63-gardenphoto25.jpg",
+    "file": "e92eeac89a6ad000766f914ab5301cf2.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Three glazed urns at the corner",
+    "view": "gardenPhoto26",
+    "image": "assets/references/ref-64-gardenphoto26.jpg",
+    "file": "e9d265115c6e4270aa99df3134bdcf90.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Science corridor noticeboards",
+    "view": "gardenPhoto27",
+    "image": "assets/references/ref-65-gardenphoto27.jpg",
+    "file": "eef7346d13fb7c6b127434bf577eb0e5.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  },
+  {
+    "title": "Science wing and tall red end block",
+    "view": "gardenPhoto28",
+    "image": "assets/references/ref-66-gardenphoto28.jpg",
+    "file": "f2c200a7f040e3637424674f0f27d3a9.jpg",
+    "detail": "Camera aligned with the photographed courtyard feature.",
+    "group": "Courtyard photographs"
+  }
+]

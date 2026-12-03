@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "campus-scene/1.0",
+  "id": "classroom-5f",
+  "spaceId": "classroom-5f",
+  "title": "五楼教室 · 实物与光影",
+  "subtitle": "修订 03 / 物理烘焙光场、面光源可见度与实测家具",
+  "kind": "interior-room",
+  "lightingTier": "physical-baked",
+  "worldTransform": {
+    "pos": [0, 0, 0],
+    "yaw": 0
+  },
+  "rngSeed": 50301,
+  "surfaces": {
+    "floorY": 0,
+    "ceilingY": 2.945,
+    "walls": {
+      "xp": {
+        "origin": [3.43, 0, -3.42],
+        "right": [0, 0, 1],
+        "up": [0, 1, 0],
+        "normal": [-1, 0, 0],
+        "length": 6.84,
+        "height": 2.945
+      },
+      "xn": {
+        "origin": [-3.405, 0, 3.405],
+        "right": [0, 0, -1],
+        "up": [0, 1, 0],
+        "normal": [1, 0, 0],
+        "length": 6.84,
+        "height": 2.945
+      },
+      "zn": {
+        "origin": [-3.405, 0, -3.42],
+        "right": [1, 0, 0],
+        "up": [0, 1, 0],
+        "normal": [0, 0, 1],
+        "length": 6.84,
+        "height": 2.945
+      }
+    }
+  },
+  "assets": {
+    "root": "assets/",
+    "lightingRig": "assets/lighting/rig.json",
+    "furnitureLayout": "assets/furniture/layout.json",
+    "wallSurvey": "assets/fixtures-v3/details/survey.json"
+  },
+  "instances": [],
+  "bounds": {
+    "min": [-3.405, 0, -3.42],
+    "max": [3.43, 2.945, 3.405]
+  }
+}

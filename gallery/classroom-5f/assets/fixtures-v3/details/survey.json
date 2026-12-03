@@ -1,0 +1,193 @@
+{
+  "frames": {
+    "xp": [
+      [
+        3.43,
+        0,
+        -3.42
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        -1,
+        0,
+        0
+      ]
+    ],
+    "xn": [
+      [
+        -3.405,
+        0,
+        3.405
+      ],
+      [
+        0,
+        0,
+        -1
+      ],
+      [
+        1,
+        0,
+        0
+      ]
+    ],
+    "zn": [
+      [
+        -3.405,
+        0,
+        -3.42
+      ],
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ]
+    ]
+  },
+  "clock": {
+    "wall": "xn",
+    "center": [
+      3.0321,
+      2.3899
+    ],
+    "radius": 0.1855,
+    "timeEstimate": [
+      4,
+      6
+    ]
+  },
+  "plates": [
+    {
+      "id": "door-light",
+      "wall": "xp",
+      "kind": "rockers",
+      "box": [
+        2.894,
+        2.993,
+        1.394,
+        1.49
+      ]
+    },
+    {
+      "id": "room-control-a",
+      "wall": "xp",
+      "kind": "controller",
+      "box": [
+        3.018,
+        3.112,
+        1.393,
+        1.49
+      ]
+    },
+    {
+      "id": "room-control-b",
+      "wall": "xp",
+      "kind": "controller",
+      "box": [
+        3.149,
+        3.244,
+        1.388,
+        1.487
+      ]
+    },
+    {
+      "id": "cream-jack",
+      "wall": "xp",
+      "kind": "connector",
+      "box": [
+        3.353,
+        3.452,
+        1.393,
+        1.49
+      ]
+    },
+    {
+      "id": "upper-door-outlet",
+      "wall": "xp",
+      "kind": "outlet",
+      "box": [
+        3.393,
+        3.488,
+        1.939,
+        2.028
+      ]
+    },
+    {
+      "id": "upper-door-tab",
+      "wall": "xp",
+      "kind": "tab",
+      "box": [
+        3.792,
+        3.847,
+        2.001,
+        2.056
+      ]
+    },
+    {
+      "id": "front-light",
+      "wall": "zn",
+      "kind": "rockers",
+      "box": [
+        5.661,
+        5.769,
+        1.413,
+        1.51
+      ]
+    },
+    {
+      "id": "front-outlet",
+      "wall": "zn",
+      "kind": "outlet",
+      "box": [
+        1.041,
+        1.136,
+        1.989,
+        2.081
+      ]
+    },
+    {
+      "id": "clock-tab",
+      "wall": "xn",
+      "kind": "tab",
+      "box": [
+        2.931,
+        2.983,
+        1.911,
+        1.969
+      ]
+    },
+    {
+      "id": "clock-small-tab",
+      "wall": "xn",
+      "kind": "faintTab",
+      "box": [
+        3.133,
+        3.164,
+        1.939,
+        1.972
+      ]
+    },
+    {
+      "id": "corded-outlet",
+      "wall": "xn",
+      "kind": "plug",
+      "box": [
+        3.337,
+        3.42,
+        1.954,
+        2.045
+      ]
+    }
+  ],
+  "datum": "Wall-local right/up/inward; reconstruct mechanical back against finish d=0.",
+  "observed": "Clock case envelope, hub directions, two square dark windows and four lower plates, adjacent upper fittings, front rocker, cord position.",
+  "inferred": "Numeral typeface, scale divisions, casing returns, crystal, concealed mounting and key layout are generic, not recovered brand or model. Unresolved display text, setpoints, icons and manufacturers intentionally omitted."
+}

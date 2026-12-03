@@ -1,0 +1,147 @@
+{
+  "schemaVersion": "campus-scene/1.0",
+  "id": "campus-overview",
+  "spaceId": "wfla-campus",
+  "title": "Campus",
+  "subtitle": "Front gate, playground and courtyard garden",
+  "kind": "campus-root",
+  "lightingTier": "standard",
+  "worldTransform": {
+    "pos": [
+      0,
+      0,
+      0
+    ],
+    "yaw": 0
+  },
+  "rngPolicy": {
+    "mode": "legacy-bit-exact-parity",
+    "description": "Playground (29117) and Courtyard (193527) run isolated PRNGs; Gate sub-zones share seed 29117 in fixed order with 2 explicit interior save/restore checkpoints matching campus.html."
+  },
+  "zones": [
+    {
+      "spaceId": "playground",
+      "kind": "exterior-zone",
+      "module": "zones/playground.js",
+      "worldTransform": {
+        "pos": [
+          -79,
+          0,
+          -15
+        ],
+        "yaw": 0
+      },
+      "rngSeed": 29117,
+      "assets": {
+        "group": "sports",
+        "textureCount": 10
+      },
+      "bounds": {
+        "min": [
+          -115.775998,
+          -0.045,
+          -62.740904
+        ],
+        "max": [
+          -43.4,
+          19.48604,
+          40.199726
+        ]
+      }
+    },
+    {
+      "spaceId": "courtyard",
+      "kind": "exterior-zone",
+      "module": "zones/courtyard.js",
+      "subModules": [
+        "zones/courtyard-landscape.js",
+        "zones/courtyard-buildings.js"
+      ],
+      "worldTransform": {
+        "pos": [
+          -29.95,
+          0,
+          -40
+        ],
+        "yaw": 1.5707963267948966
+      },
+      "rngSeed": 193527,
+      "assets": {
+        "group": "courtyard",
+        "textureCount": 18
+      },
+      "bounds": {
+        "min": [
+          -45.85,
+          -0.69,
+          -52.9
+        ],
+        "max": [
+          -15.35,
+          17.06,
+          -21.99
+        ]
+      }
+    },
+    {
+      "spaceId": "gate-and-forecourt",
+      "kind": "exterior-zone",
+      "module": "zones/index.js",
+      "subModules": [
+        "zones/gate-context.js",
+        "zones/ground-roads.js",
+        "zones/building-a.js",
+        "zones/building-d-gate.js",
+        "zones/vegetation-details.js"
+      ],
+      "worldTransform": {
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "yaw": 0
+      },
+      "rngSeed": 29117,
+      "rngCheckpoints": [
+        "beforeExhibitionSeed",
+        "beforeReadingRoomSeed"
+      ],
+      "assets": {
+        "group": "gate",
+        "textureCount": 35,
+        "raisedType": "data/raised-type.json"
+      },
+      "bounds": {
+        "min": [
+          -80,
+          -0.39161,
+          -18.141999
+        ],
+        "max": [
+          80,
+          19.410001,
+          62.825
+        ]
+      }
+    }
+  ],
+  "assets": {
+    "manifest": "data/assets-manifest.json",
+    "references": "data/references.json",
+    "views": "data/views.json"
+  },
+  "instances": [],
+  "bounds": {
+    "min": [
+      -600,
+      -0.69,
+      -600
+    ],
+    "max": [
+      600,
+      19.48604,
+      600
+    ]
+  }
+}

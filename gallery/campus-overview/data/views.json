@@ -1,0 +1,1273 @@
+{
+  "fieldEntry": {
+    "label": "Court entrance",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      14,
+      1.68,
+      32
+    ],
+    "at": [
+      14,
+      1.7,
+      11
+    ],
+    "fov": 64,
+    "menu": true
+  },
+  "elevation": {
+    "label": "Court elevation",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      6.3,
+      1.7,
+      -14.3
+    ],
+    "at": [
+      23.2,
+      4.2,
+      -14.5
+    ],
+    "fov": 76,
+    "menu": true
+  },
+  "hoops": {
+    "label": "Basketball courts",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      9.9,
+      1.67,
+      -14.6
+    ],
+    "at": [
+      13,
+      2.14,
+      -6.5
+    ],
+    "fov": 77,
+    "menu": true
+  },
+  "canopy": {
+    "label": "Arched canopy",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      3.9,
+      1.67,
+      -2.4
+    ],
+    "at": [
+      0,
+      3.24,
+      27.5
+    ],
+    "fov": 68,
+    "menu": true
+  },
+  "cross": {
+    "label": "Across the court",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      9.35,
+      1.65,
+      -10.8
+    ],
+    "at": [
+      -12.4,
+      1.71,
+      -11
+    ],
+    "fov": 70,
+    "menu": true
+  },
+  "volley": {
+    "label": "Volleyball end",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      7.4,
+      1.68,
+      -14.4
+    ],
+    "at": [
+      -3.4,
+      3,
+      -34.6
+    ],
+    "fov": 74,
+    "menu": true
+  },
+  "bend": {
+    "label": "Track bend",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      4,
+      1.67,
+      -16.4
+    ],
+    "at": [
+      18.7,
+      3.29,
+      -34.6
+    ],
+    "fov": 74,
+    "menu": true
+  },
+  "screen": {
+    "label": "Court display",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      12.25,
+      1.66,
+      -14.15
+    ],
+    "at": [
+      23.5,
+      4.1,
+      -5.1
+    ],
+    "fov": 75,
+    "menu": true
+  },
+  "threshold": {
+    "label": "Garden approach",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      12.65,
+      1.7,
+      -24.12
+    ],
+    "at": [
+      32.4,
+      2.16,
+      -25.47
+    ],
+    "fov": 75,
+    "menu": true
+  },
+  "deck": {
+    "label": "Cedar deck",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      23.16,
+      1.72,
+      -26.25
+    ],
+    "at": [
+      24.25,
+      3.25,
+      -33.93
+    ],
+    "fov": 76,
+    "menu": true
+  },
+  "palms": {
+    "label": "Palms and stone",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      25.15,
+      1.71,
+      -25.87
+    ],
+    "at": [
+      30.4,
+      1.52,
+      -30
+    ],
+    "fov": 74,
+    "menu": true
+  },
+  "gallery": {
+    "label": "Gallery entrance",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      28.65,
+      1.67,
+      -24.23
+    ],
+    "at": [
+      35.6,
+      2.52,
+      -23.32
+    ],
+    "fov": 73,
+    "menu": true
+  },
+  "passage": {
+    "label": "Under the gallery",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      34.96,
+      1.67,
+      -25.4
+    ],
+    "at": [
+      43,
+      1.58,
+      -25.02
+    ],
+    "fov": 73,
+    "menu": true
+  },
+  "inside": {
+    "label": "Garden deck",
+    "group": "Playground",
+    "space": "sports",
+    "eye": [
+      40.65,
+      1.67,
+      -25.2
+    ],
+    "at": [
+      56.98,
+      2.58,
+      -25.5
+    ],
+    "fov": 71,
+    "menu": true
+  },
+  "overview": {
+    "group": "Overview",
+    "label": "Overview",
+    "space": "world",
+    "eye": [
+      -130,
+      116,
+      144
+    ],
+    "at": [
+      -25,
+      2,
+      -9
+    ],
+    "over": true,
+    "menu": true,
+    "fov": 43,
+    "bounds": [
+      [
+        -104,
+        0,
+        -61
+      ],
+      [
+        43,
+        19,
+        34
+      ]
+    ]
+  },
+  "entry": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "Enter the gate",
+    "eye": [
+      -6,
+      1.68,
+      34
+    ],
+    "at": [
+      -6,
+      1.7,
+      5
+    ],
+    "fov": 64,
+    "menu": true
+  },
+  "gate_aThreshold": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "A · Open entrance",
+    "eye": [
+      -4.1,
+      1.92,
+      4.56
+    ],
+    "at": [
+      -4.03,
+      1.73,
+      -4.66
+    ],
+    "fov": 56,
+    "menu": false
+  },
+  "gate_aWide": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "A · Entrance and honor alcove",
+    "eye": [
+      -6.85,
+      1.94,
+      9.83
+    ],
+    "at": [
+      -5.64,
+      2.04,
+      0.28
+    ],
+    "fov": 54,
+    "menu": false
+  },
+  "gate_aHall": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "aHall",
+    "eye": [
+      -4.33,
+      1.94,
+      0.65
+    ],
+    "at": [
+      -4.2,
+      1.76,
+      -6.61
+    ],
+    "fov": 64,
+    "menu": true
+  },
+  "gate_aHonor": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "A · Honor shelves",
+    "eye": [
+      -7.05,
+      1.92,
+      0.64
+    ],
+    "at": [
+      -12.43,
+      1.78,
+      -0.58
+    ],
+    "fov": 64,
+    "menu": false
+  },
+  "gate_aAcademic": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "A · Academic displays",
+    "eye": [
+      -5.89,
+      1.91,
+      -3.68
+    ],
+    "at": [
+      -9.42,
+      1.86,
+      -3.72
+    ],
+    "fov": 63,
+    "menu": false
+  },
+  "gate_aFarLeft": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "A · Far left corner",
+    "eye": [
+      -5.44,
+      1.91,
+      -4.92
+    ],
+    "at": [
+      -8.52,
+      1.8,
+      -8.01
+    ],
+    "fov": 66,
+    "menu": false
+  },
+  "gate_aFarRight": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "A · Far right corner",
+    "eye": [
+      -3.92,
+      1.91,
+      -4.92
+    ],
+    "at": [
+      -0.66,
+      1.8,
+      -8.04
+    ],
+    "fov": 65,
+    "menu": false
+  },
+  "gate_aScreen": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "A · Display screen",
+    "eye": [
+      -2.17,
+      1.91,
+      -3.9
+    ],
+    "at": [
+      1.1,
+      1.9,
+      -3.94
+    ],
+    "fov": 65,
+    "menu": false
+  },
+  "gate_aMini": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "A · Campus miniature",
+    "eye": [
+      -2.6,
+      1.88,
+      -0.29
+    ],
+    "at": [
+      0.66,
+      1.54,
+      0.25
+    ],
+    "fov": 66,
+    "menu": false
+  },
+  "gate_dHall": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "D · Anniversary display",
+    "eye": [
+      23.31,
+      1.93,
+      -0.37
+    ],
+    "at": [
+      23.49,
+      1.91,
+      -4.79
+    ],
+    "fov": 66,
+    "menu": true
+  },
+  "gate_dBooks": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "D · Reading-room glazing",
+    "eye": [
+      22.38,
+      1.93,
+      -1.01
+    ],
+    "at": [
+      20.3,
+      1.83,
+      -5.45
+    ],
+    "fov": 65,
+    "menu": false
+  },
+  "gate_dHeart": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "D · Curved window wall",
+    "eye": [
+      20.7,
+      1.92,
+      -2.67
+    ],
+    "at": [
+      16.57,
+      1.61,
+      -2.62
+    ],
+    "fov": 61,
+    "menu": false
+  },
+  "gate_dBack": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "D · Forecourt glazing",
+    "eye": [
+      19.49,
+      1.96,
+      -3.52
+    ],
+    "at": [
+      17.79,
+      1.7,
+      0.03
+    ],
+    "fov": 67,
+    "menu": false
+  },
+  "gate_dRight": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "D · Kiosk and right-hand doors",
+    "eye": [
+      25.75,
+      1.91,
+      -0.92
+    ],
+    "at": [
+      30.23,
+      1.75,
+      -2.17
+    ],
+    "fov": 65,
+    "menu": false
+  },
+  "gate_dKioskOutside": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "D · Kiosk through the entrance",
+    "eye": [
+      22.64,
+      1.96,
+      2.52
+    ],
+    "at": [
+      26.2,
+      1.56,
+      -1.9
+    ],
+    "fov": 54,
+    "menu": false
+  },
+  "gate_overview": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "overview",
+    "eye": [
+      16,
+      30,
+      77
+    ],
+    "at": [
+      -2,
+      4.5,
+      6.4
+    ],
+    "fov": 44,
+    "menu": false
+  },
+  "gate_gate": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "Folding front gate",
+    "eye": [
+      -6.6,
+      2.55,
+      14.35
+    ],
+    "at": [
+      -1.7,
+      1.64,
+      29.6
+    ],
+    "fov": 62,
+    "menu": true
+  },
+  "gate_facade": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "A Building facade",
+    "eye": [
+      -11.4,
+      3.05,
+      26.2
+    ],
+    "at": [
+      -10.25,
+      8.62,
+      0.4
+    ],
+    "fov": 53,
+    "menu": true
+  },
+  "gate_link": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "A and D from the forecourt",
+    "eye": [
+      -6.8,
+      2.78,
+      16.8
+    ],
+    "at": [
+      4,
+      4.05,
+      0.05
+    ],
+    "fov": 57,
+    "menu": true
+  },
+  "gate_rock": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "Rock garden",
+    "eye": [
+      7.3,
+      2.45,
+      12.75
+    ],
+    "at": [
+      7.04,
+      1.7,
+      2.65
+    ],
+    "fov": 53,
+    "menu": false
+  },
+  "gate_corner": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "Corner inscription",
+    "eye": [
+      5.95,
+      2.18,
+      11.25
+    ],
+    "at": [
+      0.52,
+      10.1,
+      0.2
+    ],
+    "fov": 58,
+    "menu": false
+  },
+  "gate_dwide": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "D · Near pavilion",
+    "eye": [
+      15.52,
+      2.75,
+      10.76
+    ],
+    "at": [
+      24.08,
+      3.34,
+      -0.51
+    ],
+    "fov": 57,
+    "menu": true
+  },
+  "gate_truss": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "Upper glazing",
+    "eye": [
+      20.02,
+      2.16,
+      5.63
+    ],
+    "at": [
+      25.03,
+      5.17,
+      0.09
+    ],
+    "fov": 68,
+    "menu": false
+  },
+  "gate_doors": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "D · Entrance threshold",
+    "eye": [
+      21.42,
+      1.75,
+      5.6
+    ],
+    "at": [
+      24.41,
+      1.63,
+      0.36
+    ],
+    "fov": 63,
+    "menu": false
+  },
+  "gate_lawn": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "Garden display",
+    "eye": [
+      -23.63,
+      2.12,
+      20.03
+    ],
+    "at": [
+      -14.25,
+      2.02,
+      15.97
+    ],
+    "fov": 53,
+    "menu": true
+  },
+  "gate_path": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "Garden path",
+    "eye": [
+      -13.45,
+      1.9,
+      23.42
+    ],
+    "at": [
+      -41.38,
+      2.22,
+      23.4
+    ],
+    "fov": 59,
+    "menu": false
+  },
+  "gate_axis": {
+    "group": "Forecourt",
+    "space": "world",
+    "label": "Forecourt paving",
+    "eye": [
+      -4.4,
+      2.52,
+      14.71
+    ],
+    "at": [
+      34.97,
+      3,
+      13
+    ],
+    "fov": 65,
+    "menu": false
+  },
+  "gardenPhoto1": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Masonry and glass corner",
+    "eye": [
+      3.6,
+      1.63,
+      5.1
+    ],
+    "at": [
+      8,
+      9.9,
+      10.8
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto2": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Deck junction and covered passage",
+    "eye": [
+      0.1,
+      1.63,
+      6.5
+    ],
+    "at": [
+      -0.75,
+      2.05,
+      -7.9
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto3": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Bamboo beside the masonry wing",
+    "eye": [
+      0.8,
+      1.63,
+      -3.9
+    ],
+    "at": [
+      7.75,
+      1.7,
+      -9.3
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto4": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Banded wall and entrance wing",
+    "eye": [
+      1.15,
+      1.63,
+      2.8
+    ],
+    "at": [
+      8.1,
+      6.3,
+      10.1
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto5": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Ceramic pots and small tree",
+    "eye": [
+      1.4,
+      1.62,
+      6.5
+    ],
+    "at": [
+      6.95,
+      2.1,
+      9.43
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto6": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Pennant entrance and canopy",
+    "eye": [
+      0.48,
+      1.62,
+      6.68
+    ],
+    "at": [
+      0.43,
+      2.85,
+      10.95
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto7": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Glazed L above the lawn",
+    "eye": [
+      -2.65,
+      1.62,
+      4.92
+    ],
+    "at": [
+      -9.25,
+      4.3,
+      10.8
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto8": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Enclosed display passage",
+    "eye": [
+      -12.97,
+      1.63,
+      8.46
+    ],
+    "at": [
+      -17.76,
+      1.6,
+      8.46
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto9": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Upper galleries at the glazed L",
+    "eye": [
+      -2,
+      1.63,
+      4.08
+    ],
+    "at": [
+      -9.38,
+      8.1,
+      10.94
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto10": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Glazed corridor and violet floor strip",
+    "eye": [
+      -11.03,
+      1.63,
+      7.71
+    ],
+    "at": [
+      -11.02,
+      1.51,
+      -5.66
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto11": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Covered passage from the deck",
+    "eye": [
+      0.42,
+      1.62,
+      -3.5
+    ],
+    "at": [
+      0.05,
+      1.68,
+      -12.9
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto12": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Science wing window bays",
+    "eye": [
+      -2.56,
+      1.64,
+      5.05
+    ],
+    "at": [
+      -9.4,
+      7.86,
+      5.62
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto13": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Display wall along the entrance corridor",
+    "eye": [
+      7.4,
+      1.62,
+      12.3
+    ],
+    "at": [
+      -8.24,
+      1.53,
+      12.29
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto14": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Red end block and science entrance",
+    "eye": [
+      -0.28,
+      1.64,
+      0.54
+    ],
+    "at": [
+      -9.41,
+      4.2,
+      -4.36
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto15": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Timber portal facing the courtyard",
+    "eye": [
+      -13.81,
+      1.64,
+      8.42
+    ],
+    "at": [
+      -9.4,
+      1.76,
+      8.48
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto16": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Service end of the corridor",
+    "eye": [
+      11.92,
+      1.64,
+      12.5
+    ],
+    "at": [
+      -6.87,
+      1.53,
+      12.23
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto17": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Straight deck to the pennant entrance",
+    "eye": [
+      0.03,
+      1.62,
+      1.2
+    ],
+    "at": [
+      0,
+      2.03,
+      10.95
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto18": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Cross-deck to the science entrance",
+    "eye": [
+      -1.75,
+      1.61,
+      -1.24
+    ],
+    "at": [
+      -9.4,
+      1.77,
+      -1.2
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto19": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Upper floors over the pennant entrance",
+    "eye": [
+      1.65,
+      1.62,
+      4.45
+    ],
+    "at": [
+      1.55,
+      8.93,
+      10.95
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto20": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Lawn and hedge at the glazed corner",
+    "eye": [
+      -0.83,
+      1.63,
+      -0.52
+    ],
+    "at": [
+      -9.34,
+      2.46,
+      10.88
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto21": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Red end block beside the passage",
+    "eye": [
+      -1.43,
+      1.63,
+      -2.8
+    ],
+    "at": [
+      -8.9,
+      2.85,
+      -8.45
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto22": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Multi-stem tree at the deck junction",
+    "eye": [
+      -4.82,
+      1.62,
+      -2.25
+    ],
+    "at": [
+      -2.72,
+      4.35,
+      7.4
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto23": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Purple science display behind glass",
+    "eye": [
+      -2.66,
+      1.62,
+      4.01
+    ],
+    "at": [
+      -9.4,
+      3.5,
+      4.12
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto24": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Punched windows and red pilaster",
+    "eye": [
+      3.47,
+      1.63,
+      0.25
+    ],
+    "at": [
+      9.4,
+      8.45,
+      0.15
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto25": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Pennant wing beside the small tree",
+    "eye": [
+      3.65,
+      1.63,
+      3.2
+    ],
+    "at": [
+      5.05,
+      7.72,
+      10.94
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto26": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Three glazed urns at the corner",
+    "eye": [
+      3.12,
+      1.6,
+      6.18
+    ],
+    "at": [
+      7.26,
+      2.3,
+      9.47
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto27": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Science corridor noticeboards",
+    "eye": [
+      -11,
+      1.63,
+      4.84
+    ],
+    "at": [
+      -11.06,
+      1.48,
+      -6.55
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "gardenPhoto28": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Science wing and tall red end block",
+    "eye": [
+      -2.15,
+      1.63,
+      -1.68
+    ],
+    "at": [
+      -9.15,
+      7.12,
+      -6.55
+    ],
+    "fov": 62,
+    "menu": false
+  },
+  "garden": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Courtyard garden",
+    "eye": [
+      0.28,
+      1.64,
+      -1.34
+    ],
+    "at": [
+      0.02,
+      2.02,
+      10.95
+    ],
+    "menu": true,
+    "fov": 62
+  },
+  "hall": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Ground-floor corridor",
+    "eye": [
+      -10.92,
+      1.65,
+      8.05
+    ],
+    "at": [
+      -10.8,
+      1.51,
+      -6.74
+    ],
+    "menu": true,
+    "fov": 62
+  },
+  "upper": {
+    "group": "Garden",
+    "space": "garden",
+    "label": "Upper gallery",
+    "eye": [
+      -10.72,
+      5.31,
+      7.55
+    ],
+    "at": [
+      -10.84,
+      5.22,
+      -4.25
+    ],
+    "menu": true,
+    "fov": 62
+  }
+}

@@ -1,0 +1,361 @@
+{
+  "units": "native scan units; relative scene-linear radiance scale, not photometric measurement",
+  "sources": [
+    {
+      "id": "ceiling-1",
+      "group": "ceiling",
+      "center": [
+        -1.869,
+        2.792,
+        -1.111
+      ],
+      "u": [
+        1,
+        0,
+        0
+      ],
+      "v": [
+        0,
+        0,
+        1
+      ],
+      "normal": [
+        0,
+        -1,
+        0
+      ],
+      "width": 0.608,
+      "height": 0.63,
+      "srgb": "#fdfffb",
+      "reason": "visible diffuser: position and aperture measured, intensity estimated",
+      "radiance": 6.8493
+    },
+    {
+      "id": "ceiling-2",
+      "group": "ceiling",
+      "center": [
+        0.087,
+        2.77471,
+        -1.096
+      ],
+      "u": [
+        1,
+        0,
+        0
+      ],
+      "v": [
+        0,
+        0,
+        1
+      ],
+      "normal": [
+        0,
+        -1,
+        0
+      ],
+      "width": 0.61,
+      "height": 0.638,
+      "srgb": "#fdfffb",
+      "reason": "visible diffuser: position and aperture measured, intensity estimated",
+      "radiance": 6.8493
+    },
+    {
+      "id": "ceiling-3",
+      "group": "ceiling",
+      "center": [
+        1.977,
+        2.739,
+        -1.084
+      ],
+      "u": [
+        1,
+        0,
+        0
+      ],
+      "v": [
+        0,
+        0,
+        1
+      ],
+      "normal": [
+        0,
+        -1,
+        0
+      ],
+      "width": 0.631,
+      "height": 0.652,
+      "srgb": "#fdfffb",
+      "reason": "visible diffuser: position and aperture measured, intensity estimated",
+      "radiance": 6.8493
+    },
+    {
+      "id": "ceiling-4",
+      "group": "ceiling",
+      "center": [
+        -1.925,
+        2.7852,
+        1.431
+      ],
+      "u": [
+        1,
+        0,
+        0
+      ],
+      "v": [
+        0,
+        0,
+        1
+      ],
+      "normal": [
+        0,
+        -1,
+        0
+      ],
+      "width": 0.615,
+      "height": 0.621,
+      "srgb": "#fdfffb",
+      "reason": "visible diffuser: position and aperture measured, intensity estimated",
+      "radiance": 6.8493
+    },
+    {
+      "id": "ceiling-5",
+      "group": "ceiling",
+      "center": [
+        0.028,
+        2.76424,
+        1.455
+      ],
+      "u": [
+        1,
+        0,
+        0
+      ],
+      "v": [
+        0,
+        0,
+        1
+      ],
+      "normal": [
+        0,
+        -1,
+        0
+      ],
+      "width": 0.625,
+      "height": 0.616,
+      "srgb": "#fdfffb",
+      "reason": "visible diffuser: position and aperture measured, intensity estimated",
+      "radiance": 6.8493
+    },
+    {
+      "id": "ceiling-6",
+      "group": "ceiling",
+      "center": [
+        2.021,
+        2.74324,
+        1.387
+      ],
+      "u": [
+        1,
+        0,
+        0
+      ],
+      "v": [
+        0,
+        0,
+        1
+      ],
+      "normal": [
+        0,
+        -1,
+        0
+      ],
+      "width": 0.644,
+      "height": 0.598,
+      "srgb": "#fdfffb",
+      "reason": "visible diffuser: position and aperture measured, intensity estimated",
+      "radiance": 6.8493
+    },
+    {
+      "id": "west-open",
+      "group": "daylight",
+      "center": [
+        -3.354,
+        1.431,
+        -1.228
+      ],
+      "u": [
+        0,
+        0,
+        1
+      ],
+      "v": [
+        0,
+        1,
+        0
+      ],
+      "normal": [
+        1,
+        0,
+        0
+      ],
+      "width": 1.78,
+      "height": 0.66,
+      "srgb": "#d4edff",
+      "reason": "visible glazing below half-raised blind; broad daylight, no assumed sun disk",
+      "radiance": 1.9136
+    },
+    {
+      "id": "west-filtered",
+      "group": "daylight",
+      "center": [
+        -3.229,
+        2.251,
+        -1.228
+      ],
+      "u": [
+        0,
+        0,
+        1
+      ],
+      "v": [
+        0,
+        1,
+        0
+      ],
+      "normal": [
+        1,
+        0,
+        0
+      ],
+      "width": 1.79,
+      "height": 0.9,
+      "srgb": "#ffebdc",
+      "reason": "light transmitted by cloth; transmission unknown",
+      "radiance": 0.7871
+    },
+    {
+      "id": "west-shaded",
+      "group": "daylight",
+      "center": [
+        -3.17,
+        1.904,
+        1.95
+      ],
+      "u": [
+        0,
+        0,
+        1
+      ],
+      "v": [
+        0,
+        1,
+        0
+      ],
+      "normal": [
+        1,
+        0,
+        0
+      ],
+      "width": 1.79,
+      "height": 1.59,
+      "srgb": "#ffe8d6",
+      "reason": "second blind lowered, weak warm diffuse emitter",
+      "radiance": 0.7871
+    },
+    {
+      "id": "doorway",
+      "group": "daylight",
+      "center": [
+        3.4,
+        1.43,
+        -1.39
+      ],
+      "u": [
+        0,
+        0,
+        1
+      ],
+      "v": [
+        0,
+        1,
+        0
+      ],
+      "normal": [
+        -1,
+        0,
+        0
+      ],
+      "width": 1.22,
+      "height": 2.02,
+      "srgb": "#ffe8db",
+      "reason": "weak corridor return, exterior not modelled as a photograph",
+      "radiance": 0.5322
+    },
+    {
+      "id": "clerestory",
+      "group": "daylight",
+      "center": [
+        3.37,
+        2.16,
+        1.89
+      ],
+      "u": [
+        0,
+        0,
+        1
+      ],
+      "v": [
+        0,
+        1,
+        0
+      ],
+      "normal": [
+        -1,
+        0,
+        0
+      ],
+      "width": 1.77,
+      "height": 0.49,
+      "srgb": "#eff3fc",
+      "reason": "corridor transom; secondary broad source",
+      "radiance": 0.3619
+    }
+  ],
+  "groupBounce": {
+    "daylight": {
+      "intensity": 0.745,
+      "sky": "#f1f6ff",
+      "ground": "#e7ded2"
+    },
+    "ceiling": {
+      "intensity": 0.8746,
+      "sky": "#fffaf4",
+      "ground": "#ecdfd4"
+    }
+  },
+  "fit": {
+    "values": [
+      6.8493,
+      1.9136,
+      0.7871,
+      0.5322,
+      0.5156
+    ],
+    "columns": [
+      "LED panel radiance",
+      "uncovered west daylight",
+      "filtered west blind radiance",
+      "east fill radiance",
+      "mean diffuse return"
+    ],
+    "medianAbsLinearResidual": 0.0256,
+    "deskCount": 29,
+    "assumedDeskAlbedoLinear": 0.81
+  },
+  "state": {
+    "daylight": 1,
+    "ceiling": 1,
+    "reflections": true,
+    "shadows": true
+  }
+}

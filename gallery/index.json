@@ -1,0 +1,29 @@
+[
+  {
+    "id": "campus-overview",
+    "title": "Campus Overview",
+    "subtitle": "Front gate, playground and courtyard garden",
+    "lightingTier": "standard",
+    "entry": "gallery/campus-overview/index.js",
+    "manifest": "gallery/campus-overview/scene.manifest.json",
+    "defaultView": "overview"
+  },
+  {
+    "id": "boardwalk-entrance",
+    "title": "内院 · 木栈道入口",
+    "subtitle": "修订 02 / 二、三层贯通走廊与四跨立面样段",
+    "lightingTier": "standard",
+    "entry": "gallery/boardwalk-entrance/index.js",
+    "manifest": "gallery/boardwalk-entrance/scene.manifest.json",
+    "defaultView": "样段全貌"
+  },
+  {
+    "id": "classroom-5f",
+    "title": "五楼教室 · 实物与光影",
+    "subtitle": "修订 03 / 物理烘焙光场、面光源可见度与实测家具",
+    "lightingTier": "physical-baked",
+    "entry": "gallery/classroom-5f/index.js",
+    "manifest": "gallery/classroom-5f/scene.manifest.json",
+    "defaultView": "main"
+  }
+]

@@ -1,0 +1,60 @@
+{
+  "method": "bounded, per local observed patch linear correction; not intrinsic albedo measurement",
+  "priorPatchRespectiveMedianBiasSrgb": {
+    "whiteboard": [
+      -24,
+      -25,
+      -25
+    ],
+    "printed-stock": [
+      -25,
+      -27,
+      -29
+    ]
+  },
+  "linearPatchGains": {
+    "printed-banner": [
+      1.26,
+      1.35,
+      1.4
+    ],
+    "pinned-notice-\u5de6": [
+      1.26,
+      1.35,
+      1.4
+    ],
+    "pinned-notice-\u53f3": [
+      1.26,
+      1.35,
+      1.4
+    ],
+    "white-slide-\u5de6": [
+      1.25,
+      1.31,
+      1.36
+    ],
+    "white-slide-\u53f3": [
+      1.25,
+      1.31,
+      1.36
+    ]
+  },
+  "unchanged": "other elements, including original silk-screen detail and uncertain fine lettering; source atlas remains in assets/walls",
+  "linearPaintMultipliers": {
+    "studentTop": [
+      0.94,
+      0.97,
+      0.985
+    ],
+    "chairShell": [
+      0.94,
+      0.93,
+      0.9
+    ],
+    "coatedDeskTube": [
+      0.8,
+      0.77,
+      0.75
+    ]
+  }
+}

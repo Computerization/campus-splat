@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Campus · WFLA Campus</title>
+  <!-- campus:policy -->
+  <link rel="stylesheet" href="./src/viewer/style.css">
+</head>
+<body>
+<main id="stage" tabindex="0" aria-label="Interactive Three.js campus model"></main>
+<div id="landmarks" aria-label="Area landmarks" hidden></div>
+<header class="card">
+  <div id="scene-bar" hidden>
+    <label for="scene-select">Scene</label>
+    <select id="scene-select" aria-label="Switch 3D gallery scene"></select>
+  </div>
+  <h1 id="scene-title">Campus</h1>
+  <p id="scene-subtitle">Front gate, playground and courtyard garden</p>
+</header>
+<div class="top-tools">
+  <button id="lighting-toggle" aria-expanded="false" aria-controls="lighting-panel" hidden>Lighting</button>
+  <button id="refs" aria-expanded="false" aria-controls="panel">References</button>
+</div>
+<aside id="lighting-panel" class="card" hidden aria-label="Physical lighting, shadow and reflection controls">
+  <div class="row"><h2>Lighting</h2><button id="close-lighting" aria-label="Close lighting panel">×</button></div>
+  <div class="light-section-label">Light sources</div>
+  <div class="light-presets" role="group" aria-label="Lighting source presets">
+    <button type="button" data-light-preset="combined" aria-pressed="false">Daylight + Ceiling</button>
+    <button type="button" data-light-preset="daylight" aria-pressed="false">Daylight only</button>
+    <button type="button" data-light-preset="ceiling" aria-pressed="false">Ceiling only</button>
+  </div>
+  <label class="light-toggle-row"><input type="checkbox" id="lighting-shadows"> <span>Spatial shadows (空间阴影)</span></label>
+  <label class="light-toggle-row"><input type="checkbox" id="lighting-reflections"> <span>Floor reflections (地面反射)</span></label>
+</aside>
+<aside id="panel" class="card" hidden aria-label="Source photographs and video frames">
+  <div class="row"><h2>References</h2><button id="close" aria-label="Close references">×</button></div>
+  <label for="source">Photograph or video frame</label>
+  <select id="source"></select>
+  <img id="photo" alt="">
+  <div id="credit"></div>
+  <div id="caption"></div>
+  <p id="detail"></p>
+  <div class="row">
+    <button id="prev" aria-label="Previous reference">‹</button>
+    <button id="next" aria-label="Next reference">›</button>
+    <button class="primary" id="match">Match this view</button>
+  </div>
+</aside>
+<div id="guide"></div>
+<nav class="dock card" aria-label="Scene navigation">
+  <span id="dock-shortcuts"></span>
+  <select id="views" aria-label="Choose a camera view"></select>
+  <button id="walk-toggle" aria-pressed="false" hidden>Walk</button>
+  <button id="route" hidden>Walk the route</button>
+</nav>
+<div class="pad" aria-label="Walk controls">
+  <button data-key="KeyW" aria-label="Walk forward">↑</button>
+  <button data-key="KeyA" aria-label="Step left">←</button>
+  <button data-key="KeyS" aria-label="Walk back">↓</button>
+  <button data-key="KeyD" aria-label="Step right">→</button>
+</div>
+<details id="notes" class="card"><summary>Model notes</summary><div id="notes-body"></div></details>
+<div id="loading-badge" class="card" hidden>Loading scene…</div>
+<p id="error" hidden>WebGL could not start. Open the file in a browser with hardware acceleration enabled.</p>
+<!-- campus:modules -->
+<script type="module" src="./src/viewer/app.js"></script>
+<!-- /campus:modules -->
+</body>
+</html>
