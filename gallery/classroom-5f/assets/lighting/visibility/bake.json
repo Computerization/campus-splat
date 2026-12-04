@@ -1,0 +1,48 @@
+{
+  "version": 2,
+  "size": 640,
+  "gutter": 6,
+  "boundsXZ": [
+    -3.405,
+    3.43,
+    -3.42,
+    3.405
+  ],
+  "apertureOrder": [
+    "LED1",
+    "LED2",
+    "LED3",
+    "LED4",
+    "LED5",
+    "LED6",
+    "west lower clear",
+    "west upper blind",
+    "west full blind",
+    "east door",
+    "east high window"
+  ],
+  "samples": 192,
+  "aoSamples": 256,
+  "triangleCount": 440308,
+  "reflectanceRelief": {
+    "source": "floor-observed.jpg; linear Rec.709 Y; static SH0-correlated bias estimate, not measured albedo",
+    "fit": "Huber IRLS, de-trended 0.05\u20130.70 scan units, checkerboard 2-fold spatial holdouts, finite Gaussian domain on directly observed cells, nearAO>0.17 outside wall border",
+    "originalFloorPoints": 372907,
+    "observed212GridFraction": 0.882075,
+    "spearman": 0.7693,
+    "huberSlope": 0.6153,
+    "twoFoldSlopes": [
+      0.5967,
+      0.6336
+    ],
+    "used": true,
+    "logFraction": 0.78,
+    "linearGainCap": 1.14,
+    "visibleFloorMedianGain": 1.0,
+    "visibleFloorP95Gain": 1.11677,
+    "visibleFloorFractionAbove2Percent": 0.24134,
+    "sampleCount": 336235
+  },
+  "sourceSHA256": "ed0460e8bc112032fd76d1e2166fcba19093d02a771847ad2948088d99b10dea",
+  "localAO": "cosine hemisphere, distance-weighted to 0.40 and 1.25 in scan units"
+}

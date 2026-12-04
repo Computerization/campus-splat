@@ -1,0 +1,965 @@
+{
+  "basis": "Y up. On desks local +Z is the open (seated) side. Chair roots are the upper-back centre: local -Z extends toward the seat lip. yaw = THREE Euler Y radians.",
+  "source": "original SPZ v2, 2000000 points; all furniture ids individually placed; units are native scan units, absolute scale unverified",
+  "desks": [
+    {
+      "id": "corner-a-1",
+      "x": -3.03856,
+      "z": -3.08986,
+      "top": 0.80684,
+      "width": 0.702,
+      "depth": 0.44301,
+      "yaw": -0.09455,
+      "plane": [
+        -0.00175,
+        -0.0624
+      ],
+      "support": 941,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "corner-a-2",
+      "x": -2.29357,
+      "z": -3.08249,
+      "top": 0.80316,
+      "width": 0.702,
+      "depth": 0.44493,
+      "yaw": -0.01754,
+      "plane": [
+        -0.03468,
+        -0.00178
+      ],
+      "support": 1528,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "corner-b-1",
+      "x": -3.029,
+      "z": -2.57882,
+      "top": 0.79357,
+      "width": 0.70507,
+      "depth": 0.44796,
+      "yaw": 0.01394,
+      "plane": [
+        -0.01465,
+        0.02819
+      ],
+      "support": 1098,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter"
+    },
+    {
+      "id": "lectern-left-1",
+      "x": -0.41797,
+      "z": -1.98178,
+      "top": 0.79063,
+      "width": 0.66943,
+      "depth": 0.48547,
+      "yaw": -3.20599,
+      "plane": [
+        -0.01433,
+        0.00989
+      ],
+      "support": 2833,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter"
+    },
+    {
+      "id": "lectern-right-1",
+      "x": 0.94792,
+      "z": -1.8303,
+      "top": 0.8099,
+      "width": 0.67019,
+      "depth": 0.44608,
+      "yaw": -3.25122,
+      "plane": [
+        -0.0011,
+        -0.00144
+      ],
+      "support": 2463,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter"
+    },
+    {
+      "id": "r1-left-1",
+      "x": -2.13931,
+      "z": -1.02868,
+      "top": 0.80425,
+      "width": 0.69933,
+      "depth": 0.46208,
+      "yaw": -0.045,
+      "plane": [
+        0.01475,
+        0.00245
+      ],
+      "support": 3462,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r1-left-2",
+      "x": -1.43663,
+      "z": -0.99855,
+      "top": 0.79765,
+      "width": 0.69933,
+      "depth": 0.46146,
+      "yaw": -0.03904,
+      "plane": [
+        -0.02352,
+        0.00161
+      ],
+      "support": 3876,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r1-mid-1",
+      "x": 0.04909,
+      "z": -0.9565,
+      "top": 0.79782,
+      "width": 0.68176,
+      "depth": 0.43424,
+      "yaw": 0.00107,
+      "plane": [
+        0.02421,
+        -0.00748
+      ],
+      "support": 3701,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r1-mid-2",
+      "x": 0.73473,
+      "z": -0.96915,
+      "top": 0.79981,
+      "width": 0.68176,
+      "depth": 0.43101,
+      "yaw": 0.01953,
+      "plane": [
+        -0.00741,
+        -0.00867
+      ],
+      "support": 3694,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r1-right-1",
+      "x": 2.19213,
+      "z": -0.89687,
+      "top": 0.81264,
+      "width": 0.667,
+      "depth": 0.44026,
+      "yaw": 0.02855,
+      "plane": [
+        0.01385,
+        0.03509
+      ],
+      "support": 3477,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r1-right-2",
+      "x": 2.85965,
+      "z": -0.90358,
+      "top": 0.81527,
+      "width": 0.667,
+      "depth": 0.45678,
+      "yaw": 0.04645,
+      "plane": [
+        -0.01952,
+        0.0328
+      ],
+      "support": 2889,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r2-left-1",
+      "x": -2.15491,
+      "z": 0.11569,
+      "top": 0.81213,
+      "width": 0.69553,
+      "depth": 0.46559,
+      "yaw": 0.00994,
+      "plane": [
+        0.03233,
+        -0.01895
+      ],
+      "support": 3087,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r2-left-2",
+      "x": -1.45569,
+      "z": 0.13684,
+      "top": 0.80268,
+      "width": 0.69553,
+      "depth": 0.45577,
+      "yaw": -0.00151,
+      "plane": [
+        -0.01393,
+        0.00191
+      ],
+      "support": 3450,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r2-mid-1",
+      "x": 0.05768,
+      "z": 0.1068,
+      "top": 0.80184,
+      "width": 0.68219,
+      "depth": 0.4527,
+      "yaw": -0.03169,
+      "plane": [
+        0.01207,
+        0.01043
+      ],
+      "support": 5133,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r2-mid-2",
+      "x": 0.74348,
+      "z": 0.12974,
+      "top": 0.80308,
+      "width": 0.68219,
+      "depth": 0.46611,
+      "yaw": -0.01665,
+      "plane": [
+        -0.01574,
+        -0.01081
+      ],
+      "support": 4252,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r2-right-1",
+      "x": 2.25176,
+      "z": 0.195,
+      "top": 0.81433,
+      "width": 0.68716,
+      "depth": 0.4642,
+      "yaw": 0.03955,
+      "plane": [
+        0.02651,
+        -0.02854
+      ],
+      "support": 2255,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r2-right-2",
+      "x": 2.9406,
+      "z": 0.13835,
+      "top": 0.81478,
+      "width": 0.68716,
+      "depth": 0.4378,
+      "yaw": 0.0519,
+      "plane": [
+        -0.04942,
+        0.00861
+      ],
+      "support": 2213,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r3-left-1",
+      "x": -2.15931,
+      "z": 1.18499,
+      "top": 0.79841,
+      "width": 0.68857,
+      "depth": 0.44783,
+      "yaw": -0.00818,
+      "plane": [
+        0.01954,
+        -0.02891
+      ],
+      "support": 3497,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r3-left-2",
+      "x": -1.46677,
+      "z": 1.19147,
+      "top": 0.80032,
+      "width": 0.68857,
+      "depth": 0.45125,
+      "yaw": -0.02499,
+      "plane": [
+        -0.02233,
+        -0.03769
+      ],
+      "support": 3816,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r3-mid-1",
+      "x": 0.0215,
+      "z": 1.15863,
+      "top": 0.80058,
+      "width": 0.69056,
+      "depth": 0.45326,
+      "yaw": -0.00531,
+      "plane": [
+        0.02704,
+        0.0248
+      ],
+      "support": 3660,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r3-mid-2",
+      "x": 0.71591,
+      "z": 1.14399,
+      "top": 0.79021,
+      "width": 0.69056,
+      "depth": 0.45082,
+      "yaw": 0.024,
+      "plane": [
+        -0.00889,
+        0.00876
+      ],
+      "support": 4806,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r3-right-1",
+      "x": 2.25884,
+      "z": 1.36127,
+      "top": 0.78212,
+      "width": 0.69303,
+      "depth": 0.45519,
+      "yaw": 0.05072,
+      "plane": [
+        -0.00792,
+        0.02285
+      ],
+      "support": 3595,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r3-right-2",
+      "x": 2.95565,
+      "z": 1.34373,
+      "top": 0.77962,
+      "width": 0.69303,
+      "depth": 0.46107,
+      "yaw": 0.08243,
+      "plane": [
+        -0.0034,
+        -0.02822
+      ],
+      "support": 2753,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r4-left-1",
+      "x": -2.18372,
+      "z": 2.41816,
+      "top": 0.80691,
+      "width": 0.67984,
+      "depth": 0.4526,
+      "yaw": 0.01348,
+      "plane": [
+        0.02854,
+        -0.01947
+      ],
+      "support": 3997,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r4-left-2",
+      "x": -1.50009,
+      "z": 2.43549,
+      "top": 0.80136,
+      "width": 0.67984,
+      "depth": 0.47839,
+      "yaw": -0.00959,
+      "plane": [
+        -0.0175,
+        -0.03652
+      ],
+      "support": 3733,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r4-mid-1",
+      "x": 0.00849,
+      "z": 2.34218,
+      "top": 0.78395,
+      "width": 0.68187,
+      "depth": 0.46114,
+      "yaw": 0.0027,
+      "plane": [
+        -0.02117,
+        0.00744
+      ],
+      "support": 3904,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r4-mid-2",
+      "x": 0.69435,
+      "z": 2.34595,
+      "top": 0.79065,
+      "width": 0.68187,
+      "depth": 0.47021,
+      "yaw": 0.0112,
+      "plane": [
+        -0.0126,
+        -0.04565
+      ],
+      "support": 4058,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r4-right-1",
+      "x": 2.25486,
+      "z": 2.43113,
+      "top": 0.76484,
+      "width": 0.702,
+      "depth": 0.47586,
+      "yaw": -0.0432,
+      "plane": [
+        0.00504,
+        -0.03724
+      ],
+      "support": 3043,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    },
+    {
+      "id": "r4-right-2",
+      "x": 2.97228,
+      "z": 2.43917,
+      "top": 0.74893,
+      "width": 0.702,
+      "depth": 0.46506,
+      "yaw": -0.02533,
+      "plane": [
+        -0.01621,
+        -0.02876
+      ],
+      "support": 3251,
+      "confidence": "measured",
+      "edgeSource": "visible perimeter + paired seam"
+    }
+  ],
+  "chairs": [
+    {
+      "id": "corner-a-1",
+      "backX": -3.00546,
+      "backZ": -2.8,
+      "yaw": -0.0201,
+      "seat": 0.49162,
+      "top": 0.91187,
+      "width": 0.42917,
+      "support": 240,
+      "tint": [
+        118,
+        80,
+        33
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "corner-a-2",
+      "backX": -2.29887,
+      "backZ": -2.77774,
+      "yaw": -0.02787,
+      "seat": 0.49901,
+      "top": 0.91348,
+      "width": 0.42805,
+      "support": 528,
+      "tint": [
+        183,
+        140,
+        85
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "corner-b-1",
+      "backX": -3.08189,
+      "backZ": -2.25056,
+      "yaw": -0.03567,
+      "seat": 0.48672,
+      "top": 0.90318,
+      "width": 0.40077,
+      "support": 300,
+      "tint": [
+        136,
+        95,
+        42
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "lectern-left-1",
+      "backX": -0.44936,
+      "backZ": -2.46028,
+      "yaw": -2.95396,
+      "seat": 0.46837,
+      "top": 0.88033,
+      "width": 0.42306,
+      "support": 388,
+      "tint": [
+        170,
+        127,
+        64
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "lectern-right-1",
+      "backX": 0.95169,
+      "backZ": -2.15292,
+      "yaw": -3.14878,
+      "seat": 0.48469,
+      "top": 0.89514,
+      "width": 0.4153,
+      "support": 435,
+      "tint": [
+        123,
+        81,
+        33
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r1-left-1",
+      "backX": -2.22288,
+      "backZ": -0.17482,
+      "yaw": -0.08114,
+      "seat": 0.48094,
+      "top": 0.89214,
+      "width": 0.43128,
+      "support": 429,
+      "tint": [
+        196,
+        149,
+        81
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r1-left-2",
+      "backX": -1.42185,
+      "backZ": -0.67331,
+      "yaw": -0.03513,
+      "seat": 0.48784,
+      "top": 0.89845,
+      "width": 0.42092,
+      "support": 559,
+      "tint": [
+        147,
+        100,
+        46
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r1-mid-1",
+      "backX": 0.04012,
+      "backZ": -0.63163,
+      "yaw": -0.02612,
+      "seat": 0.47545,
+      "top": 0.89123,
+      "width": 0.42114,
+      "support": 668,
+      "tint": [
+        145,
+        98,
+        42
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r1-mid-2",
+      "backX": 0.72883,
+      "backZ": -0.62676,
+      "yaw": 0.04303,
+      "seat": 0.48453,
+      "top": 0.89659,
+      "width": 0.41909,
+      "support": 828,
+      "tint": [
+        149,
+        98,
+        41
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r1-right-1",
+      "backX": 2.21545,
+      "backZ": -0.57081,
+      "yaw": 0.06899,
+      "seat": 0.49289,
+      "top": 0.90514,
+      "width": 0.42529,
+      "support": 523,
+      "tint": [
+        143,
+        96,
+        40
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r1-right-2",
+      "backX": 2.86471,
+      "backZ": -0.60122,
+      "yaw": 0.07844,
+      "seat": 0.47265,
+      "top": 0.88908,
+      "width": 0.42312,
+      "support": 290,
+      "tint": [
+        128,
+        83,
+        31
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r2-left-1",
+      "backX": -2.17071,
+      "backZ": 0.46344,
+      "yaw": -0.05053,
+      "seat": 0.48179,
+      "top": 0.90204,
+      "width": 0.41182,
+      "support": 465,
+      "tint": [
+        149,
+        98,
+        47
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r2-left-2",
+      "backX": -1.47404,
+      "backZ": 0.45202,
+      "yaw": -0.00968,
+      "seat": 0.48862,
+      "top": 0.90719,
+      "width": 0.42238,
+      "support": 500,
+      "tint": [
+        160,
+        108,
+        55
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r2-mid-1",
+      "backX": 0.04794,
+      "backZ": 0.8703,
+      "yaw": 0.037,
+      "seat": 0.47246,
+      "top": 0.88663,
+      "width": 0.40107,
+      "support": 588,
+      "tint": [
+        172,
+        117,
+        51
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r2-mid-2",
+      "backX": 0.74944,
+      "backZ": 0.45508,
+      "yaw": 0.00256,
+      "seat": 0.47843,
+      "top": 0.89582,
+      "width": 0.42665,
+      "support": 797,
+      "tint": [
+        157,
+        106,
+        46
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r2-right-1",
+      "backX": 2.23981,
+      "backZ": 0.54597,
+      "yaw": 0.02155,
+      "seat": 0.46589,
+      "top": 0.87634,
+      "width": 0.41405,
+      "support": 461,
+      "tint": [
+        145,
+        96,
+        36
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r2-right-2",
+      "backX": 2.99839,
+      "backZ": 0.4903,
+      "yaw": 0.02959,
+      "seat": 0.46787,
+      "top": 0.87832,
+      "width": 0.42203,
+      "support": 416,
+      "tint": [
+        134,
+        86,
+        27
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r3-left-1",
+      "backX": -2.12075,
+      "backZ": 1.52165,
+      "yaw": 0.00779,
+      "seat": 0.47812,
+      "top": 0.89837,
+      "width": 0.42548,
+      "support": 458,
+      "tint": [
+        139,
+        85,
+        34
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r3-left-2",
+      "backX": -1.49257,
+      "backZ": 1.51699,
+      "yaw": -0.02155,
+      "seat": 0.47767,
+      "top": 0.8968,
+      "width": 0.42686,
+      "support": 565,
+      "tint": [
+        153,
+        106,
+        49
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r3-mid-1",
+      "backX": 0.01314,
+      "backZ": 1.47736,
+      "yaw": 0.01004,
+      "seat": 0.46813,
+      "top": 0.8832,
+      "width": 0.40908,
+      "support": 641,
+      "tint": [
+        127,
+        80,
+        31
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r3-mid-2",
+      "backX": 0.69218,
+      "backZ": 1.46695,
+      "yaw": 0.00461,
+      "seat": 0.46882,
+      "top": 0.88749,
+      "width": 0.42451,
+      "support": 809,
+      "tint": [
+        132,
+        85,
+        34
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r3-right-1",
+      "backX": 2.25421,
+      "backZ": 1.68841,
+      "yaw": 0.01117,
+      "seat": 0.45137,
+      "top": 0.86496,
+      "width": 0.42647,
+      "support": 584,
+      "tint": [
+        138,
+        93,
+        34
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r3-right-2",
+      "backX": 2.95566,
+      "backZ": 1.69271,
+      "yaw": 0.03688,
+      "seat": 0.44336,
+      "top": 0.86361,
+      "width": 0.397,
+      "support": 291,
+      "tint": [
+        128,
+        87,
+        33
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r4-left-1",
+      "backX": -2.14815,
+      "backZ": 2.75119,
+      "yaw": 0.04145,
+      "seat": 0.47722,
+      "top": 0.89747,
+      "width": 0.42006,
+      "support": 461,
+      "tint": [
+        160,
+        112,
+        48
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r4-left-2",
+      "backX": -1.50903,
+      "backZ": 2.74687,
+      "yaw": -0.02916,
+      "seat": 0.47617,
+      "top": 0.89233,
+      "width": 0.40645,
+      "support": 490,
+      "tint": [
+        153,
+        102,
+        44
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r4-mid-1",
+      "backX": -0.05218,
+      "backZ": 2.71133,
+      "yaw": -0.06482,
+      "seat": 0.47029,
+      "top": 0.88652,
+      "width": 0.40747,
+      "support": 462,
+      "tint": [
+        153,
+        102,
+        42
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r4-mid-2",
+      "backX": 0.68956,
+      "backZ": 2.72,
+      "yaw": -0.06981,
+      "seat": 0.4795,
+      "top": 0.898,
+      "width": 0.413,
+      "support": 648,
+      "tint": [
+        186,
+        133,
+        61
+      ],
+      "confidence": "seat measured / back under garment",
+      "jacket": true
+    },
+    {
+      "id": "r4-right-1",
+      "backX": 2.26489,
+      "backZ": 2.7854,
+      "yaw": -0.01209,
+      "seat": 0.45134,
+      "top": 0.86383,
+      "width": 0.42288,
+      "support": 490,
+      "tint": [
+        164,
+        115,
+        51
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    },
+    {
+      "id": "r4-right-2",
+      "backX": 2.91202,
+      "backZ": 2.76418,
+      "yaw": -0.03199,
+      "seat": 0.44618,
+      "top": 0.85697,
+      "width": 0.397,
+      "support": 239,
+      "tint": [
+        128,
+        85,
+        29
+      ],
+      "confidence": "measured back and seat",
+      "jacket": false
+    }
+  ]
+}

@@ -1,8 +1,27 @@
 {
+  "name": "wfla-campus-modelling",
+  "version": "2.0.0",
+  "private": true,
+  "description": "WFLA Campus interactive Three.js 3D model — v2 modular architecture with dual-target web + portable HTML bundler",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "node tools/dev.mjs",
+    "build": "node tools/build.mjs",
+    "build:web": "node tools/build.mjs --target=web",
+    "build:portable": "node tools/build.mjs --target=portable",
+    "new-scene": "node tools/new-scene.mjs",
+    "audit-geometry": "node tools/audit-geometry.mjs",
+    "contact-sheet": "node tools/contact-sheet.mjs",
+    "verify": "node tools/verify.mjs",
+    "test:prefab": "node tools/verify-prefab.mjs"
+  },
   "dependencies": {
-    "three": "^0.187.0"
+    "three": "0.180.0"
   },
   "devDependencies": {
-    "vite": "^8.4.0"
+    "esbuild": "0.25.12"
   }
 }

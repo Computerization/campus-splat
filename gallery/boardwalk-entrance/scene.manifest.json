@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "campus-scene/1.0",
+  "id": "boardwalk-entrance",
+  "spaceId": "boardwalk-entrance",
+  "title": "内院 · 木栈道入口",
+  "subtitle": "修订 02 / 二、三层贯通走廊与四跨立面样段",
+  "kind": "exterior-zone",
+  "lightingTier": "standard",
+  "worldTransform": {
+    "pos": [0, 0, 0],
+    "yaw": 0
+  },
+  "rngSeed": 41023,
+  "assets": {
+    "root": "assets/",
+    "references": [
+      "assets/references/facade.jpg",
+      "assets/references/entrance.jpg",
+      "assets/references/window.jpg",
+      "assets/references/soffit.jpg"
+    ]
+  },
+  "instances": [],
+  "bounds": {
+    "min": [-7.5, -0.35, -4.5],
+    "max": [7.5, 11.5, 6.5]
+  }
+}

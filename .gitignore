@@ -1,6 +1,6 @@
 # Dependencies
 node_modules/
-materials/
+/materials/
 
 # Vite build output and cache
 dist/
