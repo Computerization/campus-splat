@@ -25,5 +25,15 @@
     "entry": "gallery/classroom-5f/index.js",
     "manifest": "gallery/classroom-5f/scene.manifest.json",
     "defaultView": "main"
+  },
+  {
+    "id": "a-fifth-floor",
+    "title": "A Building · Fifth floor",
+    "subtitle": "Classrooms, window galleries and stair landings",
+    "lightingTier": "standard",
+    "entry": "gallery/a-fifth-floor/index.js",
+    "manifest": "gallery/a-fifth-floor/scene.manifest.json",
+    "defaultView": "a503",
+    "portableAlias": "Areas/campus-a-fifth-floor.html"
   }
 ]

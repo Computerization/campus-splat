@@ -12,15 +12,14 @@ A is the main teaching building on the left when facing the buildings from the f
 
 ## Files and source material
 
-- Before each new modeling task, copy the latest existing model or models into Past Versions/. Preserve earlier snapshots by using distinct names rather than overwriting them.
-- Place standalone area models in Areas/.
-- After completing each new model or area, update README.md to describe it and its controls and relevant limitations.
+- Author and revise each area in `gallery/<scene-id>/`. Register it in `gallery/index.json`, declare its coordinate system, bounds and placements in `scene.manifest.json`, and export `createGalleryScene` from `index.js`. Put geometry in small `model/` or `zones/` modules. Use the shared viewer, lighting, batching and prefab tools described in CONTRIBUTING.md.
+- For video-based interiors, sample the entire recording, then inspect sharp frames around thresholds, corners and close-ups. Pair published reference frames with clip filenames, timestamps and camera poses. Use registered scan sections for dimensions and placement where available. Build floors, walls, doors, stairs and their walkable openings in a common coordinate system.
+- Keep publishable reference images, surface textures and compact scan assets in the scene's `assets/` folder as static imports. Both the web gallery and offline HTML must build from these same sources. Update README.md with the scene entry, controls, and evidence limitations.
 - Look for source photographs and video in `materials/`. This folder is ignored by Git.
 - Unless otherwise indicated, use only the materials in the subfolder specified in the user's prompt. For example, if the user specifies `materials/Playground 1`, do not use materials from `materials/Garden 1` or `materials/Front Gate 1`.
 - When source materials show conflicting elements at the same location, follow the source showing fewer elements. For example, if a photograph shows a fence and a video frame shows no fence at that position, omit the fence from the model.
-- The existing HTML models embed Three.js and reference images and work when opened directly in a WebGL-capable browser. Preserve that standalone behavior for future area models unless the user requests a different setup.
-- `node_modules/` is a local dependency directory. Temporary work under its cache is not a durable source of truth. Read the actual HTML before changing an existing model.
-- `package.json` lists Three.js and Vite. Avoid requiring a server or network access for the existing standalone scenes.
+- Use `npm run dev` for the local gallery. `npm run build` generates the code-split site under `dist/web/` and directly openable, self-contained scenes under `dist/portable/`. The fifth-floor entry also refreshes its existing standalone HTML path. Edit the gallery sources when revising it.
+- Keep scratch frames and analysis outside the published asset directory. Run the scene geometry audit, build both targets, run `npm run verify` and `npm run test:prefab`, then compare browser renders to the footage.
 
 ## Interaction and presentation
 

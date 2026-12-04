@@ -135,6 +135,15 @@ header p {
   margin:10px 0
 }
 
+body[data-scene="a-fifth-floor"] #photo {
+  aspect-ratio:auto;
+  height:clamp(145px,38dvh,380px)
+}
+
+body[data-scene="a-fifth-floor"] #credit {
+  overflow-wrap:anywhere
+}
+
 #panel label,.field label {
   font-size:11px;
   font-weight:700;

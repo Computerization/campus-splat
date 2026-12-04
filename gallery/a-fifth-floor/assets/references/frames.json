@@ -1,0 +1,711 @@
+{
+  "clips": [
+    "5e7ee58d5ca63098c347acc2d8a1e1e2.mp4",
+    "6cc4068f33c390375662a8b2b110c3a2.mp4",
+    "86027372f43c3ed9cabb434ab8d86236.mp4",
+    "cea358a27cf8e10b4d4336e1c3f251f4.mp4",
+    "db9f611940a2817770be79e29af69d8a.mp4"
+  ],
+  "frames": [
+    {
+      "image": "c3f004",
+      "clip": 3,
+      "seconds": 4,
+      "id": "threshold",
+      "group": "A503",
+      "label": "A503 threshold",
+      "note": "The glazed sidelight, door and board wall establish the classroom orientation.",
+      "position": [
+        -1.24,
+        1.52,
+        -1.37
+      ],
+      "target": [
+        4.2,
+        1.19,
+        -1.64
+      ],
+      "menu": true
+    },
+    {
+      "image": "c3f035",
+      "clip": 3,
+      "seconds": 35,
+      "id": "frame-3-35",
+      "group": "A503",
+      "label": "Desk rows",
+      "note": "Three blocks of paired white desktops face the teaching wall. The back board carries two orange notices.",
+      "position": [
+        2.16,
+        1.55,
+        -0.42
+      ],
+      "target": [
+        4.2,
+        1.13,
+        -5.96
+      ],
+      "menu": false
+    },
+    {
+      "image": "c3f017",
+      "clip": 3,
+      "seconds": 17,
+      "id": "teaching-wall",
+      "group": "A503",
+      "label": "Sliding board",
+      "note": "White sliding leaves flank the central dark screen. Slim suspended lights run parallel to the track.",
+      "position": [
+        0.85,
+        1.52,
+        -1.64
+      ],
+      "target": [
+        4.73,
+        1.55,
+        -0.03
+      ],
+      "menu": true
+    },
+    {
+      "image": "c3f081",
+      "clip": 3,
+      "seconds": 81,
+      "id": "frame-3-81",
+      "group": "A503",
+      "label": "Exam notices",
+      "note": "The two notices sit at the window end of the rust-colored board, beneath a metal grille.",
+      "position": [
+        5.51,
+        1.49,
+        -5.02
+      ],
+      "target": [
+        6.16,
+        1.65,
+        -6.5
+      ],
+      "menu": false
+    },
+    {
+      "image": "c3f096",
+      "clip": 3,
+      "seconds": 96,
+      "id": "frame-3-96",
+      "group": "A503",
+      "label": "Window cubbies",
+      "note": "Two tiers of open cubbies run under the roller blinds and the clock.",
+      "position": [
+        5.78,
+        1.28,
+        -3.6
+      ],
+      "target": [
+        6.9,
+        0.64,
+        -4.8
+      ],
+      "menu": false
+    },
+    {
+      "image": "c1f067",
+      "clip": 1,
+      "seconds": 67,
+      "id": "frame-1-67",
+      "group": "Window-end classroom",
+      "label": "Window-room entrance",
+      "note": "The corridor turns into a second classroom beside the end window.",
+      "position": [
+        -0.7,
+        1.53,
+        11.54
+      ],
+      "target": [
+        5.43,
+        1.23,
+        11.05
+      ],
+      "menu": false
+    },
+    {
+      "image": "c1f093",
+      "clip": 1,
+      "seconds": 93,
+      "id": "frame-1-93",
+      "group": "Window-end classroom",
+      "label": "Rear paper display",
+      "note": "The window room has a broad paper display across the rear wall.",
+      "position": [
+        3.38,
+        1.52,
+        11.28
+      ],
+      "target": [
+        3.84,
+        1.17,
+        6.36
+      ],
+      "menu": false
+    },
+    {
+      "image": "c1f063",
+      "clip": 1,
+      "seconds": 63,
+      "id": "frame-1-63",
+      "group": "Window-end classroom",
+      "label": "The end window",
+      "note": "A tall plant stands just to the right of the window. The classroom door is on the left.",
+      "position": [
+        -1.0,
+        1.55,
+        9.91
+      ],
+      "target": [
+        -0.96,
+        1.28,
+        12.96
+      ],
+      "menu": false
+    },
+    {
+      "image": "c1f054",
+      "clip": 1,
+      "seconds": 54,
+      "id": "frame-1-54",
+      "group": "Main gallery",
+      "label": "Culture display",
+      "note": "The colorful circular headings follow the green history display along the short passage.",
+      "position": [
+        -1.43,
+        1.49,
+        6.38
+      ],
+      "target": [
+        0,
+        1.46,
+        7.77
+      ],
+      "menu": false
+    },
+    {
+      "image": "c1f010",
+      "clip": 1,
+      "seconds": 10,
+      "id": "lift",
+      "group": "Lift passage",
+      "label": "Lift doors",
+      "note": "The staircase reaches the metal lift doors, with bins and a planter alongside.",
+      "position": [
+        -7.82,
+        1.55,
+        5.14
+      ],
+      "target": [
+        -7.85,
+        1.31,
+        2.64
+      ],
+      "menu": true
+    },
+    {
+      "image": "c1f020",
+      "clip": 1,
+      "seconds": 20,
+      "id": "frame-1-20",
+      "group": "Lift passage",
+      "label": "Passage to the gallery",
+      "note": "The passage turns right from the lift and faces the green display on the classroom wall.",
+      "position": [
+        -6.94,
+        1.55,
+        3.57
+      ],
+      "target": [
+        0.05,
+        1.49,
+        3.72
+      ],
+      "menu": false
+    },
+    {
+      "image": "c1f026",
+      "clip": 1,
+      "seconds": 26,
+      "id": "frame-1-26",
+      "group": "Lift passage",
+      "label": "Curtained doorway",
+      "note": "The dark printed curtain hangs in a timber frame on the lift passage.",
+      "position": [
+        -4.62,
+        1.53,
+        3.25
+      ],
+      "target": [
+        -4.56,
+        1.2,
+        4.6
+      ],
+      "menu": false
+    },
+    {
+      "image": "c1f033",
+      "clip": 1,
+      "seconds": 33,
+      "id": "frame-1-33",
+      "group": "Main gallery",
+      "label": "Noticeboard junction",
+      "note": "The green display appears directly ahead when the lift passage meets the gallery.",
+      "position": [
+        -2.87,
+        1.54,
+        3.98
+      ],
+      "target": [
+        0,
+        1.71,
+        4.5
+      ],
+      "menu": false
+    },
+    {
+      "image": "c2f000",
+      "clip": 2,
+      "seconds": 0,
+      "id": "main-gallery",
+      "group": "Main gallery",
+      "label": "Orange direction sign",
+      "note": "The hanging sign locates the lift passage, classroom doors and long strip of glazing.",
+      "position": [
+        -0.95,
+        1.5,
+        5.1
+      ],
+      "target": [
+        -0.91,
+        1.54,
+        -10
+      ],
+      "menu": true
+    },
+    {
+      "image": "c2f008",
+      "clip": 2,
+      "seconds": 8,
+      "id": "photo-display",
+      "group": "Main gallery",
+      "label": "Photography display",
+      "note": "Strings and clips hold the photo sheets beside the A503 doorway.",
+      "position": [
+        -1.3,
+        1.54,
+        0.64
+      ],
+      "target": [
+        0,
+        1.6,
+        0.76
+      ],
+      "menu": true
+    },
+    {
+      "image": "c2f021",
+      "clip": 2,
+      "seconds": 21,
+      "id": "frame-2-21",
+      "group": "Main gallery",
+      "label": "Scientist portraits",
+      "note": "The illustrated portrait strip follows the engineering display beneath the high corridor window.",
+      "position": [
+        -1.1,
+        1.52,
+        -4.89
+      ],
+      "target": [
+        0,
+        1.49,
+        -5.35
+      ],
+      "menu": false
+    },
+    {
+      "image": "c2f038",
+      "clip": 2,
+      "seconds": 38,
+      "id": "frame-2-38",
+      "group": "Stair landing",
+      "label": "Approach to the landing",
+      "note": "The end window, monitor and plants mark the transition from gallery to stair landing.",
+      "position": [
+        -0.86,
+        1.54,
+        -18.57
+      ],
+      "target": [
+        -0.94,
+        1.39,
+        -26.96
+      ],
+      "menu": false
+    },
+    {
+      "image": "c2f047",
+      "clip": 2,
+      "seconds": 47,
+      "id": "frame-2-47",
+      "group": "Stair landing",
+      "label": "Monthly stars",
+      "note": "Six orange cards occupy the blue-headed section of the landing display.",
+      "position": [
+        -0.55,
+        1.48,
+        -22.74
+      ],
+      "target": [
+        -1.91,
+        1.47,
+        -22.73
+      ],
+      "menu": false
+    },
+    {
+      "image": "c5f007",
+      "clip": 5,
+      "seconds": 7,
+      "id": "landing",
+      "group": "Stair landing",
+      "label": "Fifth-floor display",
+      "note": "The geometric 5 FLOOR panel sits beside the end window above the potted plants.",
+      "position": [
+        0.47,
+        1.48,
+        -25.5
+      ],
+      "target": [
+        -1.93,
+        1.36,
+        -26.03
+      ],
+      "menu": true
+    },
+    {
+      "image": "c5f020",
+      "clip": 5,
+      "seconds": 20,
+      "id": "stairs",
+      "group": "Stair landing",
+      "label": "Paired stair flights",
+      "note": "At the landing one flight rises while the neighboring flight descends.",
+      "position": [
+        -1.42,
+        1.58,
+        -24.28
+      ],
+      "target": [
+        1.67,
+        0.94,
+        -24.16
+      ],
+      "menu": true
+    },
+    {
+      "image": "c5f028",
+      "clip": 5,
+      "seconds": 28,
+      "id": "frame-5-28",
+      "group": "Stair landing",
+      "label": "Gallery corner",
+      "note": "The gray pier, red framing, pipe and wall monitor identify the same corner in the other clips.",
+      "position": [
+        -0.94,
+        1.54,
+        -23.96
+      ],
+      "target": [
+        -1.27,
+        1.42,
+        -12.2
+      ],
+      "menu": false
+    },
+    {
+      "image": "c4f005",
+      "clip": 4,
+      "seconds": 5,
+      "id": "return-gallery",
+      "group": "Return gallery",
+      "label": "Economics gallery",
+      "note": "The return gallery repeats the rail and window bays, with economics displays on the classroom side.",
+      "position": [
+        -4.91,
+        1.54,
+        -21.03
+      ],
+      "target": [
+        -14.8,
+        1.43,
+        -21.13
+      ],
+      "menu": true
+    },
+    {
+      "image": "c4f014",
+      "clip": 4,
+      "seconds": 14,
+      "id": "frame-4-14",
+      "group": "Return gallery",
+      "label": "Classroom displays",
+      "note": "The display changes to pastel cards, then a red-headed display near the drinking station.",
+      "position": [
+        -11.57,
+        1.56,
+        -21.08
+      ],
+      "target": [
+        -14.04,
+        1.45,
+        -21.8
+      ],
+      "menu": false
+    },
+    {
+      "image": "c4f024",
+      "clip": 4,
+      "seconds": 24,
+      "id": "drinking-station",
+      "group": "Return gallery",
+      "label": "Drinking-station junction",
+      "note": "The drinking station faces the gallery end. To its side the short passage continues to the plant.",
+      "position": [
+        -17.03,
+        1.55,
+        -20.96
+      ],
+      "target": [
+        -21.07,
+        1.25,
+        -21.78
+      ],
+      "menu": true
+    },
+    {
+      "image": "c4f032",
+      "clip": 4,
+      "seconds": 32,
+      "id": "frame-4-32",
+      "group": "Return gallery",
+      "label": "Recessed dispenser",
+      "note": "The blue housing, metal basin and dark floor mat distinguish this station.",
+      "position": [
+        -19.18,
+        1.48,
+        -22.82
+      ],
+      "target": [
+        -21.1,
+        1.1,
+        -22.39
+      ],
+      "menu": false
+    },
+    {
+      "image": "c3f037",
+      "clip": 3,
+      "seconds": 37,
+      "id": "a503",
+      "group": "A503",
+      "label": "Window wall and desk aisles",
+      "note": "Six recessed diffusers sit over paired desks. Two roller blinds end at different heights.",
+      "position": [
+        2.14,
+        1.52,
+        -0.72
+      ],
+      "target": [
+        6.5,
+        1.28,
+        -3.87
+      ],
+      "menu": true
+    },
+    {
+      "image": "c3f043",
+      "clip": 3,
+      "seconds": 43,
+      "id": "frame-3-43",
+      "group": "A503",
+      "label": "Teaching-wall controls",
+      "note": "A speaker and square control sit above the locker at the hinge side of the classroom door.",
+      "position": [
+        1.08,
+        1.45,
+        -1.16
+      ],
+      "target": [
+        0.8,
+        1.65,
+        -0.03
+      ],
+      "menu": false
+    },
+    {
+      "image": "c3f047",
+      "clip": 3,
+      "seconds": 47,
+      "id": "frame-3-47",
+      "group": "A503",
+      "label": "Class sign and cleaning cupboard",
+      "note": "The timber cupboard and mop handles sit in the corner behind the open door.",
+      "position": [
+        0.92,
+        1.53,
+        -1.21
+      ],
+      "target": [
+        0.54,
+        1.22,
+        -0.13
+      ],
+      "menu": false
+    },
+    {
+      "image": "c3f104",
+      "clip": 3,
+      "seconds": 104,
+      "id": "frame-3-104",
+      "group": "A503",
+      "label": "Clock and blinds",
+      "note": "The wall clock occupies the pier between the two windows above the cubbies.",
+      "position": [
+        3.92,
+        1.53,
+        -3.91
+      ],
+      "target": [
+        6.93,
+        1.57,
+        -3.34
+      ],
+      "menu": false
+    },
+    {
+      "image": "c3f144",
+      "clip": 3,
+      "seconds": 144,
+      "id": "desk-detail",
+      "group": "A503",
+      "label": "Book trays and chair frames",
+      "note": "The low-angle view shows the desk runner, inset book tray, chair feet and open shelves.",
+      "position": [
+        5.99,
+        0.39,
+        -2.62
+      ],
+      "target": [
+        5.36,
+        0.5,
+        -4.14
+      ],
+      "menu": true
+    },
+    {
+      "image": "c1f078",
+      "clip": 1,
+      "seconds": 78,
+      "id": "window-room",
+      "group": "Window-end classroom",
+      "label": "Window-room rear wall",
+      "note": "The red hanging ornament, broad paper display and dim ceiling panels distinguish this classroom.",
+      "position": [
+        1.55,
+        1.54,
+        11.67
+      ],
+      "target": [
+        3.46,
+        1.35,
+        6.33
+      ],
+      "menu": true
+    },
+    {
+      "image": "c1f081",
+      "clip": 1,
+      "seconds": 81,
+      "id": "frame-1-81",
+      "group": "Window-end classroom",
+      "label": "Window-room sill",
+      "note": "Trophies sit under the right window. The red-edged notice occupies the pier.",
+      "position": [
+        1.59,
+        1.53,
+        11.59
+      ],
+      "target": [
+        6.85,
+        1.38,
+        10.33
+      ],
+      "menu": false
+    },
+    {
+      "image": "c2f044",
+      "clip": 2,
+      "seconds": 44,
+      "id": "frame-2-44",
+      "group": "Stair landing",
+      "label": "Landing fire cabinet",
+      "note": "The burgundy riser and recessed cabinet sit beside the display at the gallery turn.",
+      "position": [
+        -0.91,
+        1.49,
+        -23.49
+      ],
+      "target": [
+        -1.92,
+        1.43,
+        -22.65
+      ],
+      "menu": false
+    },
+    {
+      "image": "c4f025",
+      "clip": 4,
+      "seconds": 25,
+      "id": "frame-4-25",
+      "group": "Return gallery",
+      "label": "Dispenser and stair guard",
+      "note": "The sink recess, black mat, bins and oak-capped stair guard are visible together.",
+      "position": [
+        -18.99,
+        1.48,
+        -21.59
+      ],
+      "target": [
+        -21.05,
+        1.15,
+        -22.59
+      ],
+      "menu": false
+    },
+    {
+      "image": "c5f003",
+      "clip": 5,
+      "seconds": 3,
+      "id": "frame-5-3",
+      "group": "Stair landing",
+      "label": "Approach from the stairs",
+      "note": "At the top of the flight the floor marker and end window share a landing.",
+      "position": [
+        0.77,
+        1.1,
+        -24.93
+      ],
+      "target": [
+        -1.88,
+        1.39,
+        -25.41
+      ],
+      "menu": false
+    }
+  ]
+}

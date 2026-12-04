@@ -310,6 +310,10 @@ export async function buildPortableScene(sceneEntry) {
   let aliasFile = null;
   if (sceneEntry.id === 'campus-overview') {
     aliasFile = path.join(root, 'dist/portable/campus.html');
+  } else if (sceneEntry.portableAlias) {
+    aliasFile = path.join(root, sceneEntry.portableAlias);
+  }
+  if (aliasFile) {
     await writeFile(aliasFile, html, 'utf8');
   }
 
@@ -318,7 +322,7 @@ export async function buildPortableScene(sceneEntry) {
   console.log(
     '[portable] dist/portable/%s.html%s · %s MiB (%d bytes) · single-file offline HTML · %sms',
     sceneEntry.id,
-    aliasFile ? ' (+ campus.html alias)' : '',
+    aliasFile ? ' (+ ' + path.relative(root, aliasFile) + ')' : '',
     (bytes / 1048576).toFixed(2),
     bytes,
     totalMs.toFixed(1)

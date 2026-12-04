@@ -461,6 +461,10 @@ async function verifyPortableFile(sceneEntry, expectedHashes = null) {
     const aliasHtml = await fs.readFile(aliasPath, 'utf8');
     assert(aliasHtml === html, 'dist/portable/campus.html alias must match dist/portable/campus-overview.html');
   }
+  if (sceneEntry.portableAlias) {
+    const aliasHtml = await fs.readFile(path.join(root, sceneEntry.portableAlias), 'utf8');
+    assert(aliasHtml === html, `${sceneEntry.portableAlias} differs from its portable gallery build`);
+  }
 
   if (expectedHashes) {
     const dataUrls = [...html.matchAll(/data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)/g)];

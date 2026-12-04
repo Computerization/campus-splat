@@ -435,6 +435,7 @@ function start() {
     }
 
     active = loaded;
+    document.body.dataset.scene = entry.id;
     activeId = entry.id;
     activeViews = normalizeViews(loaded.views);
     activeRefs = normalizeReferences(loaded, activeViews);
@@ -807,25 +808,32 @@ function start() {
     const baseSpeed = active?.walkBounds ? 1.8 : mode === 'orbit' ? 12 : 3.1;
     move.normalize().multiplyScalar(dt * baseSpeed);
 
-    let nx = camera.position.x + move.x;
-    let nz = camera.position.z + move.z;
-    if (active?.walkBounds) {
-      nx = THREE.MathUtils.clamp(nx, active.walkBounds.min[0], active.walkBounds.max[0]);
-      nz = THREE.MathUtils.clamp(nz, active.walkBounds.min[2], active.walkBounds.max[2]);
-    }
-    if (typeof active?.canWalkAt === 'function' && !active.canWalkAt(nx, nz)) {
-      if (active.canWalkAt(nx, camera.position.z)) nz = camera.position.z;
-      else if (active.canWalkAt(camera.position.x, nz)) nx = camera.position.x;
-      else {
-        nx = camera.position.x;
-        nz = camera.position.z;
+    // Sample short intervals on floor plans with stairs and thin door jambs,
+    // including when a slow render produces a long frame.
+    const ground = mode === 'walk' ? active?.walkFloorAt : null;
+    const steps = ground ? Math.max(1, Math.ceil(Math.hypot(move.x, move.z) / .06)) : 1;
+    let nx = camera.position.x, nz = camera.position.z;
+    const constrain = mode === 'walk' || !active?.walkFloorAt;
+    for (let i = 0; i < steps; i++) {
+      let x = nx + move.x / steps, z = nz + move.z / steps;
+      if (constrain && active?.walkBounds) {
+        x = THREE.MathUtils.clamp(x, active.walkBounds.min[0], active.walkBounds.max[0]);
+        z = THREE.MathUtils.clamp(z, active.walkBounds.min[2], active.walkBounds.max[2]);
       }
+      if (constrain && active?.canWalkAt && !active.canWalkAt(x,z)) {
+        if (active.canWalkAt(x,nz)) z = nz;
+        else if (active.canWalkAt(nx,z)) x = nx;
+        else break;
+      }
+      nx = x; nz = z;
     }
     const dx = nx - camera.position.x;
     const dz = nz - camera.position.z;
+    const floorY = ground ? ground(nx,nz) : 0;
+    const change = ground ? floorY - ground(camera.position.x,camera.position.z) : 0;
     camera.position.x = nx;
     camera.position.z = nz;
-    const dy = Math.max(move.y, 0.48 - camera.position.y);
+    const dy = Math.max(move.y + change, floorY + 0.48 - camera.position.y);
     camera.position.y += dy;
     controls.target.x += dx;
     controls.target.z += dz;

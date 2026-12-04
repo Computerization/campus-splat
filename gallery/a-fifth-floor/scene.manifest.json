@@ -1,0 +1,199 @@
+{
+  "schemaVersion": "campus-scene/1.0",
+  "id": "a-fifth-floor",
+  "spaceId": "a-fifth-floor",
+  "title": "A Building 路 Fifth floor",
+  "subtitle": "Classrooms, window galleries and stair landings",
+  "kind": "interior-room",
+  "lightingTier": "standard",
+  "worldTransform": {
+    "pos": [
+      0,
+      0,
+      0
+    ],
+    "yaw": 0
+  },
+  "rngSeed": 2866028315,
+  "surfaces": {
+    "floorY": 0,
+    "ceilingY": 2.78,
+    "walls": {
+      "a503-teaching": {
+        "origin": [
+          7,
+          0,
+          -0.06
+        ],
+        "right": [
+          -1,
+          0,
+          0
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "length": 7,
+        "height": 2.78
+      },
+      "a503-windows": {
+        "origin": [
+          6.94,
+          0,
+          -6.52
+        ],
+        "right": [
+          0,
+          0,
+          1
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "length": 6.52,
+        "height": 2.78
+      }
+    }
+  },
+  "assets": {
+    "root": "assets/"
+  },
+  "bounds": {
+    "min": [
+      -23.4,
+      -1.7,
+      -27.2
+    ],
+    "max": [
+      7.1,
+      4.43,
+      13.15
+    ]
+  },
+  "registration": {
+    "source": "materials_dataset_20261203-221709.ply",
+    "gaussians": 4996701,
+    "registeredClassroomSamples": 310000,
+    "units": "nominal metres",
+    "origin": "A503 corridor end of the teaching wall",
+    "axes": "+X toward the classroom windows, +Y up, -Z toward the exam notices",
+    "coverage": "A503 and its immediate threshold. Gallery lengths and stair runs are estimates from video."
+  },
+  "instances": [
+    {"id": "a503-01-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 0.721, "z": -2.318, "yaw": -0.024}},
+    {"id": "a503-01-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 0.703, "z": -2.654, "yaw": -0.068}},
+    {"id": "a503-02-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 1.419, "z": -2.302, "yaw": -0.024}},
+    {"id": "a503-02-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 1.419, "z": -2.65, "yaw": -0.004}},
+    {"id": "a503-03-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 0.781, "z": -3.459, "yaw": 0.032}},
+    {"id": "a503-03-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 0.799, "z": -3.819, "yaw": 0.1}},
+    {"id": "a503-04-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 1.479, "z": -3.481, "yaw": 0.032}},
+    {"id": "a503-04-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 1.461, "z": -3.853, "yaw": 0.013}},
+    {"id": "a503-05-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 0.841, "z": -4.555, "yaw": -0.014}},
+    {"id": "a503-05-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 0.841, "z": -4.891, "yaw": -0.058}},
+    {"id": "a503-06-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 1.539, "z": -4.545, "yaw": -0.014}},
+    {"id": "a503-06-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 1.557, "z": -4.893, "yaw": 0.006}},
+    {"id": "a503-07-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 0.871, "z": -5.51, "yaw": -0.028}},
+    {"id": "a503-07-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 0.853, "z": -5.87, "yaw": 0.04}},
+    {"id": "a503-08-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 1.569, "z": -5.49, "yaw": -0.028}},
+    {"id": "a503-08-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 1.569, "z": -5.862, "yaw": -0.047}},
+    {"id": "a503-09-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 2.841, "z": -1.843, "yaw": -0.008}},
+    {"id": "a503-09-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 2.859, "z": -2.179, "yaw": -0.052}},
+    {"id": "a503-10-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 3.539, "z": -1.837, "yaw": -0.008}},
+    {"id": "a503-10-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 3.521, "z": -2.185, "yaw": 0.012}},
+    {"id": "a503-11-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 2.841, "z": -3.034, "yaw": -0.005}},
+    {"id": "a503-11-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 2.841, "z": -3.394, "yaw": 0.063}},
+    {"id": "a503-12-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 3.539, "z": -3.03, "yaw": -0.005}},
+    {"id": "a503-12-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 3.557, "z": -3.402, "yaw": -0.024}},
+    {"id": "a503-13-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 2.795, "z": -4.258, "yaw": 0.014}},
+    {"id": "a503-13-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 2.777, "z": -4.594, "yaw": -0.03}},
+    {"id": "a503-14-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 3.493, "z": -4.268, "yaw": 0.014}},
+    {"id": "a503-14-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 3.493, "z": -4.616, "yaw": 0.034}},
+    {"id": "a503-15-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 2.812, "z": -5.642, "yaw": -0.009}},
+    {"id": "a503-15-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 2.83, "z": -6.002, "yaw": 0.059}},
+    {"id": "a503-16-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 3.51, "z": -5.636, "yaw": -0.009}},
+    {"id": "a503-16-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 3.492, "z": -6.008, "yaw": -0.028}},
+    {"id": "a503-17-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 4.921, "z": -1.938, "yaw": 0.026}},
+    {"id": "a503-17-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 4.921, "z": -2.274, "yaw": -0.018}},
+    {"id": "a503-18-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.619, "z": -1.956, "yaw": 0.026}},
+    {"id": "a503-18-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.637, "z": -2.304, "yaw": 0.046}},
+    {"id": "a503-19-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.068, "z": -3.116, "yaw": -0.013}},
+    {"id": "a503-19-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.05, "z": -3.476, "yaw": 0.055}},
+    {"id": "a503-20-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.766, "z": -3.106, "yaw": -0.013}},
+    {"id": "a503-20-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.766, "z": -3.478, "yaw": -0.032}},
+    {"id": "a503-21-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 4.991, "z": -4.305, "yaw": -0.015}},
+    {"id": "a503-21-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.009, "z": -4.641, "yaw": -0.059}},
+    {"id": "a503-22-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.689, "z": -4.295, "yaw": -0.015}},
+    {"id": "a503-22-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.671, "z": -4.643, "yaw": 0.005}},
+    {"id": "a503-23-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.034, "z": -5.455, "yaw": 0.02}},
+    {"id": "a503-23-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.034, "z": -5.815, "yaw": 0.088}},
+    {"id": "a503-24-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.732, "z": -5.469, "yaw": 0.02}},
+    {"id": "a503-24-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.75, "z": -5.841, "yaw": 0.001}},
+    {"id": "a503-25-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.87, "z": -0.51, "yaw": -0.055}},
+    {"id": "a503-25-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.852, "z": -0.846, "yaw": -0.099}},
+    {"id": "a503-26-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 6.569, "z": -0.52, "yaw": -0.028}},
+    {"id": "a503-26-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 6.569, "z": -0.868, "yaw": -0.008}},
+    {"id": "window-01-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 0.63, "z": 10.676, "yaw": -0.04}},
+    {"id": "window-01-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 0.612, "z": 10.34, "yaw": -0.084}},
+    {"id": "window-02-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 1.33, "z": 10.704, "yaw": -0.04}},
+    {"id": "window-02-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 1.33, "z": 10.356, "yaw": -0.02}},
+    {"id": "window-03-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 0.68, "z": 9.567, "yaw": 0.02}},
+    {"id": "window-03-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 0.698, "z": 9.207, "yaw": 0.088}},
+    {"id": "window-04-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 1.38, "z": 9.553, "yaw": 0.02}},
+    {"id": "window-04-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 1.362, "z": 9.181, "yaw": 0.001}},
+    {"id": "window-05-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 0.67, "z": 8.376, "yaw": -0.01}},
+    {"id": "window-05-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 0.67, "z": 8.04, "yaw": -0.054}},
+    {"id": "window-06-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 1.37, "z": 8.383, "yaw": -0.01}},
+    {"id": "window-06-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 1.388, "z": 8.035, "yaw": 0.01}},
+    {"id": "window-07-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 0.74, "z": 7.331, "yaw": -0.027}},
+    {"id": "window-07-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 0.722, "z": 6.971, "yaw": 0.041}},
+    {"id": "window-08-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 1.44, "z": 7.349, "yaw": -0.027}},
+    {"id": "window-08-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 1.44, "z": 6.977, "yaw": -0.046}},
+    {"id": "window-09-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 2.74, "z": 10.706, "yaw": 0.018}},
+    {"id": "window-09-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 2.758, "z": 10.37, "yaw": -0.026}},
+    {"id": "window-10-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 3.44, "z": 10.694, "yaw": 0.018}},
+    {"id": "window-10-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 3.422, "z": 10.346, "yaw": 0.038}},
+    {"id": "window-11-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 2.79, "z": 9.531, "yaw": -0.025}},
+    {"id": "window-11-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 2.79, "z": 9.171, "yaw": 0.043}},
+    {"id": "window-12-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 3.49, "z": 9.549, "yaw": -0.025}},
+    {"id": "window-12-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 3.508, "z": 9.177, "yaw": -0.044}},
+    {"id": "window-13-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 2.83, "z": 8.454, "yaw": -0.018}},
+    {"id": "window-13-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 2.812, "z": 8.118, "yaw": -0.062}},
+    {"id": "window-14-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 3.53, "z": 8.466, "yaw": -0.018}},
+    {"id": "window-14-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 3.53, "z": 8.118, "yaw": 0.002}},
+    {"id": "window-15-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 2.85, "z": 7.367, "yaw": 0.019}},
+    {"id": "window-15-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 2.868, "z": 7.007, "yaw": 0.087}},
+    {"id": "window-16-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 3.55, "z": 7.353, "yaw": 0.019}},
+    {"id": "window-16-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 3.532, "z": 6.981, "yaw": 0.0}},
+    {"id": "window-17-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.08, "z": 10.854, "yaw": -0.018}},
+    {"id": "window-17-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.08, "z": 10.518, "yaw": -0.062}},
+    {"id": "window-18-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.78, "z": 10.866, "yaw": -0.018}},
+    {"id": "window-18-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.798, "z": 10.518, "yaw": 0.002}},
+    {"id": "window-19-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.04, "z": 9.694, "yaw": 0.012}},
+    {"id": "window-19-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.022, "z": 9.334, "yaw": 0.08}},
+    {"id": "window-20-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.74, "z": 9.686, "yaw": 0.012}},
+    {"id": "window-20-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.74, "z": 9.314, "yaw": -0.007}},
+    {"id": "window-21-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.07, "z": 8.521, "yaw": 0.032}},
+    {"id": "window-21-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.088, "z": 8.185, "yaw": -0.012}},
+    {"id": "window-22-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.77, "z": 8.499, "yaw": 0.032}},
+    {"id": "window-22-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.752, "z": 8.151, "yaw": 0.052}},
+    {"id": "window-23-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.05, "z": 7.366, "yaw": -0.012}},
+    {"id": "window-23-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.05, "z": 7.006, "yaw": 0.056}},
+    {"id": "window-24-desk", "prefab": "student-desk", "mount": {"type": "floor", "x": 5.75, "z": 7.374, "yaw": -0.012}},
+    {"id": "window-24-chair", "prefab": "student-chair", "mount": {"type": "floor", "x": 5.768, "z": 7.002, "yaw": -0.031}},
+    {"id": "window-console-front", "prefab": "student-desk", "mount": {"type": "floor", "x": 3.26, "z": 11.05}}
+  ]
+}
