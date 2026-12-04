@@ -50,7 +50,7 @@ h2{font-family:Georgia,serif;font-weight:400;font-size:22px;margin:0 15px 4px}.v
 <section id="room-menu" hidden aria-label="First-floor viewpoint"><strong id="room-name"></strong><select id="station-pick" aria-label="Choose an interior viewpoint"></select><small>Drag to look around</small></section>
 <nav class="nav" aria-label="Camera views"><button data-view="overview" aria-pressed="true">Overview</button><button data-view="aHall" aria-pressed="false">A lobby</button><button data-view="dHall" aria-pressed="false">D lobby</button><button data-view="gate" aria-pressed="false">Front gate</button><button data-view="facade" aria-pressed="false">A entrance</button><button data-view="rock" aria-pressed="false">Rock garden</button><button data-view="dwide" aria-pressed="false">D frontage</button><button data-view="path" aria-pressed="false">Garden path</button></nav>
 <div class="tools" aria-label="Camera zoom"><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button></div>
-<details class="hint"><summary>Navigation</summary><p>Inside a lobby, drag to look around or choose a viewpoint. Outdoors, drag to orbit. Right-drag or use two fingers to pan. Scroll or pinch to zoom. With the model focused, use the arrow keys to pan and Home to return to the overview.</p></details>
+<details class="hint"><summary>Navigation</summary><p>Use W/A/S/D to move, Space to go up and Shift to go down. Inside a lobby, drag to look around or choose a viewpoint. Outdoors, drag to orbit. Right-drag or use two fingers to pan. Scroll or pinch to zoom. With the model focused, use the arrow keys to pan and Home to return to the overview.</p></details>
 <p id="error" hidden>This model needs WebGL. Enable hardware acceleration in your browser and reopen the file.</p>
 <script>
 /*
@@ -2830,7 +2830,7 @@ function turnAtStation(horizontal,vertical){
 }
 stage.addEventListener('pointerdown',e=>{if(views[chosen].room){sightDrag={id:e.pointerId,x:e.clientX,y:e.clientY};stage.setPointerCapture(e.pointerId);}});
 stage.addEventListener('pointermove',e=>{if(sightDrag?.id!==e.pointerId||!views[chosen].room)return;
-  turnAtStation((e.clientX-sightDrag.x)*.004,(sightDrag.y-e.clientY)*.004);sightDrag.x=e.clientX;sightDrag.y=e.clientY;});
+  turnAtStation((e.clientX-sightDrag.x)*.004,(e.clientY-sightDrag.y)*.004);sightDrag.x=e.clientX;sightDrag.y=e.clientY;});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(event,()=>sightDrag=null);
 stage.addEventListener('wheel',e=>{if(views[chosen].room){e.preventDefault();zoom(e.deltaY<0?.93:1.075);}},{passive:false});
 stage.addEventListener('keydown',e=>{
@@ -2840,6 +2840,33 @@ stage.addEventListener('keydown',e=>{
 });
 controls.listenToKeyEvents(stage);stage.addEventListener('pointerdown',()=>stage.focus({preventScroll:true}));
 stage.addEventListener('keydown',e=>{if(e.key==='Home'){e.preventDefault();go('overview');}if(e.key==='+'||e.key==='=')zoom(.8);if(e.key==='-')zoom(1.25);});
+
+const moveKeys=new Set(), walkForward=new T.Vector3(), walkSide=new T.Vector3(), walkStep=new T.Vector3();
+const moveCodes=['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight'];
+document.addEventListener('keydown',e=>{
+  if(!moveCodes.includes(e.code)||e.ctrlKey||e.altKey||e.metaKey||
+     e.target.closest?.('input,select,textarea,button,summary,[contenteditable]:not([contenteditable=false])'))return;
+  e.preventDefault();motion=null;moveKeys.add(e.code);
+});
+document.addEventListener('keyup',e=>moveKeys.delete(e.code));
+window.addEventListener('blur',()=>moveKeys.clear());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)moveKeys.clear();});
+document.addEventListener('focusin',e=>{if(e.target.closest?.('input,select,textarea,button,summary,[contenteditable]:not([contenteditable=false])'))moveKeys.clear();});
+let lastWalk=performance.now();
+function advanceWalk(time){
+  const dt=Math.min(.35,Math.max(0,(time-lastWalk)/1000));lastWalk=time;
+  if(!moveKeys.size)return;
+  walkForward.copy(controls.target).sub(camera.position).setY(0).normalize();
+  walkSide.copy(walkForward).cross(camera.up);
+  walkStep.copy(walkForward).multiplyScalar(Number(moveKeys.has('KeyW'))-Number(moveKeys.has('KeyS')));
+  walkStep.addScaledVector(walkSide,Number(moveKeys.has('KeyD'))-Number(moveKeys.has('KeyA')));
+  walkStep.y=Number(moveKeys.has('Space'))-Number(moveKeys.has('ShiftLeft')||moveKeys.has('ShiftRight'));
+  if(!walkStep.lengthSq())return;
+  walkStep.normalize().multiplyScalar(dt*3.1);
+  walkStep.y=Math.max(walkStep.y,.48-camera.position.y);
+  camera.position.add(walkStep);controls.target.add(walkStep);redraw=true;
+}
+
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();redraw=true;}
 resize();go('overview',false);
 window.addEventListener('resize',()=>{resize();if(chosen==='overview')go('overview',false);});
@@ -2850,6 +2877,7 @@ function draw(time){
     camera.position.lerpVectors(motion.from,motion.to,s);controls.target.lerpVectors(motion.look,motion.end,s);
     camera.fov=T.MathUtils.lerp(motion.oldFov,motion.fov,s);camera.updateProjectionMatrix();controls.update();redraw=true;if(t>=1)motion=null;
   }
+  advanceWalk(time);
   if(!redraw)return;
   camera.position.y=Math.max(camera.position.y,.48);camera.lookAt(controls.target);
   // Keep the off-site street backdrop on the far side of ground-level gate views.

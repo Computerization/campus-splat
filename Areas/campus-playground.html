@@ -22,7 +22,7 @@ header{position:fixed;left:22px;top:21px;padding:13px 18px 14px;border-left:4px 
 <div class="row"><button id="prev" aria-label="Previous reference">‹</button><button id="next" aria-label="Next reference">›</button><button class="primary" id="match">Match this view</button></div></aside>
 <div id="guide"></div><nav class="dock card" aria-label="Scene navigation"><button id="overview">Overview</button><button class="shortcut" data-view="hoops">Courts</button><button class="shortcut" data-view="threshold">Garden approach</button><select id="views" aria-label="Choose a camera view"></select><button id="route">Walk to garden</button></nav>
 <div class="pad" aria-label="Walk controls"><button data-key="KeyW" aria-label="Walk forward">↑</button><button data-key="KeyA" aria-label="Step left">←</button><button data-key="KeyS" aria-label="Walk back">↓</button><button data-key="KeyD" aria-label="Step right">→</button></div>
-<details id="notes" class="card"><summary>Model notes</summary><p>The footage follows the track crossing past the cedar and palms, beneath the glazed gallery and onto the garden deck. Court dimensions, lane spacing, canopy depth and obscured building footprints are estimated.</p><p>Drag the overview to orbit. Scroll or pinch to zoom. In ground views, drag to look and use W/A/S/D or the touch arrows to walk. Shift increases walking speed.</p></details>
+<details id="notes" class="card"><summary>Model notes</summary><p>The footage follows the track crossing past the cedar and palms, beneath the glazed gallery and onto the garden deck. Court dimensions, lane spacing, canopy depth and obscured building footprints are estimated.</p><p>Drag the overview to orbit. Scroll or pinch to zoom. In ground views, drag to look and use W/A/S/D or the touch arrows to walk. Space moves up and Shift moves down.</p></details>
 <p id="error" hidden>WebGL could not start. Open the file in a browser with hardware acceleration enabled.</p>
 <script>
 /*
@@ -2689,7 +2689,7 @@ function start(){
     const r=key==='garden'?29:key==='overview'&&integrated?110:62;
     sun.target.position.copy(target);sun.position.copy(target).add(point(-51,72,36));Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.5,far:240});sun.shadow.camera.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true;
   }
-  const guideDefault=()=>mode==='orbit'?'Drag to orbit · Scroll or pinch to zoom':innerWidth<=700?'Touch arrows to walk · Drag to look':'W/A/S/D to walk · Drag to look';
+  const guideDefault=()=>mode==='orbit'?'Drag to orbit · Scroll or pinch to zoom':innerWidth<=700?'Touch arrows to walk · Drag to look':'W/A/S/D to move · Space / Shift for height · Drag to look';
   function stopRoute(){route=null;byId('route').textContent=integrated?'Walk the route':'Walk to garden';byId('route').setAttribute('aria-pressed','false');arrows.textContent=guideDefault();}
   function setPose(eye,at){camera.position.copy(eye);axes.target.copy(at);camera.lookAt(at);redraw=true;}
   function chooseView(key,focus=false){
@@ -2751,7 +2751,7 @@ function start(){
   const editable=el=>el instanceof Element&&Boolean(el.closest('input,textarea,select,button,summary,[contenteditable]:not([contenteditable=false])'));
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){panel(false);stopRoute();return;}
-    if(editable(e.target)||e.ctrlKey||e.altKey||e.metaKey||!['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight'].includes(e.code))return;
+    if(editable(e.target)||e.ctrlKey||e.altKey||e.metaKey||!['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight'].includes(e.code))return;
     if(route)stopRoute();keys.add(e.code);e.preventDefault();
   });document.addEventListener('keyup',e=>keys.delete(e.code));
   function halt(){keys.clear();pointer=null;if(route)stopRoute();}
@@ -2765,7 +2765,7 @@ function start(){
   stage.addEventListener('pointermove',e=>{
     if(!pointer||pointer.id!==e.pointerId)return;
     const d=axes.target.clone().sub(camera.position),s=new T.Spherical().setFromVector3(d);s.theta-=(e.clientX-pointer.x)*.004;
-    s.phi=T.MathUtils.clamp(s.phi-(e.clientY-pointer.y)*.004,.09,Math.PI-.09);pointer.x=e.clientX;pointer.y=e.clientY;
+    s.phi=T.MathUtils.clamp(s.phi+(e.clientY-pointer.y)*.004,.09,Math.PI-.09);pointer.x=e.clientX;pointer.y=e.clientY;
     axes.target.copy(camera.position).add(new T.Vector3().setFromSpherical(s));camera.lookAt(axes.target);redraw=true;
   });for(const ev of ['pointerup','lostpointercapture','pointercancel'])stage.addEventListener(ev,e=>{if(pointer?.id===e.pointerId)pointer=null;});
   stage.addEventListener('wheel',e=>{if(mode==='orbit')return;e.preventDefault();camera.fov=T.MathUtils.clamp(camera.fov+Math.sign(e.deltaY)*3,34,82);camera.updateProjectionMatrix();redraw=true;},{passive:false});
@@ -2773,9 +2773,10 @@ function start(){
   function walk(dt){
     if(!keys.size)return;forward.copy(axes.target).sub(camera.position).setY(0).normalize();side.copy(forward).cross(camera.up);
     move.set(0,0,0).addScaledVector(forward,Number(keys.has('KeyW'))-Number(keys.has('KeyS'))).addScaledVector(side,Number(keys.has('KeyD'))-Number(keys.has('KeyA')));
+    move.y=Number(keys.has('Space'))-Number(keys.has('ShiftLeft')||keys.has('ShiftRight'));
     if(!move.lengthSq())return;
-    const speed=(mode==='orbit'?12:3.1)*(keys.has('ShiftLeft')||keys.has('ShiftRight')?2.2:1);
-    move.normalize().multiplyScalar(dt*speed);camera.position.add(move);axes.target.add(move);redraw=true;
+    const speed=mode==='orbit'?12:3.1;
+    move.normalize().multiplyScalar(dt*speed);move.y=Math.max(move.y,.48-camera.position.y);camera.position.add(move);axes.target.add(move);redraw=true;
   }
   function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();if(mode==='orbit')chooseView(chosen);redraw=true;}
   window.addEventListener('resize',resize);resize();chooseView('overview');
