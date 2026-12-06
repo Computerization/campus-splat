@@ -8,8 +8,9 @@
         pip answers "is not a supported wheel on this platform" - the index is
         translated into a torch version + CUDA index here instead of being
         copied by hand;
-      * fused-ssim has no prebuilt Windows wheel; it is only a speedup, so it is
-        filtered out of examples/requirements.txt instead of failing the install.
+      * the example imports fused-ssim even for the default strategy. This
+        setup uses valid-window PyTorch SSIM on Windows and omits the optional
+        native SSIM and bilateral-grid extensions.
 
     Nothing on this machine is touched until the first command actually runs:
     add -DryRun to print the whole plan and change nothing.
@@ -157,7 +158,7 @@ Invoke-Tool -Exe $PythonExe -Arguments @(
     '-m', 'pip', 'install', 'ninja', 'numpy', 'jaxtyping', 'rich'
 ) | Out-Null
 Invoke-Tool -Exe $PythonExe -Arguments @(
-    '-m', 'pip', 'install', 'gsplat', '--index-url', $GsplatIndexUrl
+    '-m', 'pip', 'install', 'gsplat==1.5.3', '--index-url', $GsplatIndexUrl
 ) | Out-Null
 
 Write-Step "Get the training scripts ($RepoDir)"
@@ -166,23 +167,28 @@ if (Test-Path $Trainer) {
     Write-Note "$Trainer already exists - keeping it (pull by hand if you want a newer trainer)"
 } else {
     Invoke-Tool -Exe 'git' -Arguments @(
-        'clone', 'https://github.com/nerfstudio-project/gsplat.git', $RepoDir
+        'clone', '--branch', 'v1.5.3', '--depth', '1', 'https://github.com/nerfstudio-project/gsplat.git', $RepoDir
     ) | Out-Null
 }
 
-Write-Step 'Install the example requirements (without fused-ssim)'
+Write-Step 'Apply the tested COLMAP, depth supervision and strategy fixes'
+Invoke-Tool -Exe $PythonExe -Arguments @(
+    (Join-Path $PSScriptRoot 'patch_gsplat_paths.py'), $RepoDir
+) | Out-Null
+
+Write-Step 'Install Windows example requirements and valid-window PyTorch SSIM'
 $Requirements = Join-Path $RepoDir 'examples\requirements.txt'
 if (Test-Path $Requirements) {
     if ($DryRun) {
-        Write-Note "pip install -r $Requirements   # fused-ssim filtered out"
-        Write-Note 'skipping fused-ssim: no prebuilt Windows wheel, optional speedup only'
+        Write-Note "use $Requirements with the optional native extensions filtered out"
+        Write-Note 'include pytorch-msssim==1.0.0 and plyfile==1.1.3 for original-image refinement'
     } else {
-        $Filtered = Join-Path ([System.IO.Path]::GetTempPath()) 'gsplat-requirements.txt'
+        $Filtered = [System.IO.Path]::GetTempFileName()
         $kept = Get-Content -LiteralPath $Requirements |
-            Where-Object { $_ -notmatch '^\s*fused[-_]ssim' }
-        $kept | Set-Content -LiteralPath $Filtered -Encoding ASCII
+            Where-Object { $_ -notmatch '(?:^\s*|/)fused[-_](?:ssim|bilagrid)(?:@|[.<=>\s]|$)' }
+        @($kept; 'pytorch-msssim==1.0.0'; 'plyfile==1.1.3') | Set-Content -LiteralPath $Filtered -Encoding ASCII
         if ($kept.Count -lt (Get-Content -LiteralPath $Requirements).Count) {
-            Write-Note 'skipping fused-ssim: no prebuilt Windows wheel, optional speedup only'
+            Write-Note 'using PyTorch SSIM and skipping optional native extensions'
         }
         Invoke-Tool -Exe $PythonExe -Arguments @(
             '-m', 'pip', 'install', '-r', $Filtered
@@ -191,7 +197,7 @@ if (Test-Path $Requirements) {
     }
 } else {
     if ($DryRun) {
-        Write-Note "after cloning: pip install -r $Requirements   # fused-ssim filtered out"
+        Write-Note "after cloning: filter optional native extensions from $Requirements and add pytorch-msssim"
     } else {
         Write-Warn "$Requirements not found - the trainer may need packages installed by hand."
     }
@@ -214,7 +220,7 @@ Write-Host 'THREEDGS_TRAINING_MODE=real'
 $Template = "$PythonExe $Trainer default" +
     ' --data_dir {source} --result_dir {model}' +
     ' --max_steps {iterations} --save_steps {iterations} --eval_steps 1000000' +
-    ' --ply_steps {iterations} --save_ply --data_factor {data_factor} --disable_viewer'
+    ' --ply_steps {iterations} --save_ply --data_factor {data_factor} --disable_viewer --no-normalize_world_space'
 Write-Host "THREEDGS_GSPLAT_COMMAND=$Template"
 Write-Host ''
 Write-Info 'Every flag in that template earns its place:'
@@ -222,7 +228,8 @@ Write-Info '  --disable_viewer   unattended runs must not wait for a browser vie
 Write-Info '  --save_ply         gsplat defaults to save_ply=False: without it no .ply is written'
 Write-Info '  --ply_steps N      write the point cloud at step N (the 0-indexed name is point_cloud_<N-1>.ply)'
 Write-Info '  --data_factor N    image downsampling; the training page controls it via the placeholder'
-Write-Info '  --eval_steps 1e6   skip evaluation (no held-out split exists for a single room)'
+Write-Info '  --eval_steps 1e6   skip the trainer evaluation pass while retaining its validation split'
+Write-Info '  --no-normalize_world_space   keep all exported blocks in the shared COLMAP frame'
 Write-Host ''
 Write-Info 'Then open the admin console -> Training and pick the toolchain "gsplat":'
 Write-Info 'both the toolchain choice and the command template are checked there.'

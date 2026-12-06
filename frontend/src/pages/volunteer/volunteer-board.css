@@ -1,0 +1,26 @@
+.checkpoint-directory { margin-top: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: clamp(14px, 3vw, 26px); }
+.board-sections { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+.board-sections button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; border: 0; background: transparent; color: var(--muted); border-radius: 7px; padding: 6px 10px; font: inherit; font-size: .92rem; cursor: pointer; }
+.board-sections button[aria-pressed=true] { background: var(--accent-soft); color: var(--text); font-weight: 650; }
+.board-sections button span { font-variant-numeric: tabular-nums; font-size: .8rem; }
+.board-filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 18px 0; }
+.board-filters .field { flex: 1 1 100px; min-width: 0; margin: 0; }
+.board-filters .board-query { flex: 2 1 190px; }
+.board-filters input, .board-filters select { width: 100%; }
+.board-rooms { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
+.board-rooms li { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.board-room-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.board-room-info strong, .board-room-info small, .board-room-count small { display: block; }
+.board-room-info small,.board-room-count,.board-pages span { color: var(--muted); font-size: .8rem; }
+.board-room-info small { margin-top: 4px; }
+.board-room-count p { margin: 0; }
+.board-pages { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 16px; }
+.board-empty { margin: 26px 0 8px; color: var(--muted); }
+@media(max-width:600px){
+ .board-filters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+ .board-filters .board-query, .board-filters > button { grid-column: 1 / -1; }
+ .board-rooms li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 8px; }
+ .board-rooms li > button { grid-column: 2; grid-row: 1/3; }
+ .board-room-count { grid-column: 1; }
+ .board-sections button { padding: 6px; font-size: .84rem; }
+}

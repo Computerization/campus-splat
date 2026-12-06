@@ -9,7 +9,7 @@ Two requirements from the field drive this file:
 * **COLMAP on Windows cannot read HEIC** (the default iPhone format), so whatever
   the volunteer uploaded has to be a plain JPEG by the time the pipeline starts.
 
-Photos go in the way the platform takes them: one batch per submission.
+The fixture seeds historical photo assets to retain format and EXIF compatibility.
 """
 
 from __future__ import annotations
@@ -35,6 +35,36 @@ MAKE_TAG = 271
 MODEL_TAG = 272
 
 
+def test_video_clips_with_equal_dimensions_keep_separate_calibration_and_frame_order():
+    from app.services.training import input_photo_name
+    def frame(stem, number):
+        return Photo(original_filename=f"{stem}_frame_{number:09}.jpg", width=1920, height=1080,
+                     session_id="session", checkpoint_id=5)
+    first = Path(input_photo_name(frame("walk", 1), 11))
+    second = Path(input_photo_name(frame("walk", 2), 0))
+    other = Path(input_photo_name(frame("other", 1), 12))
+    assert first.parent == second.parent != other.parent
+    assert first.name < second.name
+
+
+def test_keyframes_keep_stills_and_sample_each_recording_in_frame_order():
+    from app.services.training import select_video_keyframes
+
+    items = [(10, "a", 90), (21, "b", 12), (12, "a", 8), (13, "a", 40),
+             (11, "a", 8), (14, "a", 64), (22, "b", 77)]
+    rows = [(Photo(id=pid, session_id="s", checkpoint_id=5, width=640, height=480,
+                   original_filename=f"{clip}_frame_{frame:09}.jpg"), "room")
+            for pid, clip, frame in items]
+    still = (Photo(id=30, original_filename="camera.jpg"), "room")
+    rows.insert(2, still)
+    original = rows.copy()
+    assert select_video_keyframes(rows, 0) == original
+    assert select_video_keyframes([still], 1) == [still]
+    assert [p.id for p, _ in select_video_keyframes(rows, 3)] == [10, 21, 30, 13, 11, 22]
+    assert [p.id for p, _ in select_video_keyframes(rows, 1)] == [30, 13, 22]
+    assert rows == original
+
+
 def _jpeg_with_camera(image: Image.Image, make: str, model: str) -> bytes:
     """A JPEG that claims to come from a specific phone."""
     exif = Image.Exif()
@@ -58,20 +88,8 @@ def _task_with_checkpoint(client, admin_headers, *, name: str):
 
 
 def _submit_files(client, task_id: int, checkpoint_id: int, headers, files: list[tuple]) -> dict:
-    """Claim the task and submit exactly ``files`` for one checkpoint.
-
-    ``files`` is a list of ``(name, data, mime)``.
-    """
-    claim = client.post(f"/api/volunteer/tasks/{task_id}/claim", headers=headers)
-    assert claim.status_code == 200, claim.text
-    response = client.post(
-        f"/api/volunteer/tasks/{task_id}/submit",
-        data={"manifest": json.dumps([{"checkpoint_id": checkpoint_id} for _ in files])},
-        files=[("files", entry) for entry in files],
-        headers=headers,
-    )
-    assert response.status_code == 200, response.text
-    return response.json()
+    from .conftest import seed_legacy_files
+    return {"results": seed_legacy_files(headers, checkpoint_id, files)}
 
 
 def _run_and_get_input(client, admin_headers, task_id: int) -> Path:

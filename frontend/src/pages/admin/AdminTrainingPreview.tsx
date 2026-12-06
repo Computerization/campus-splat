@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import * as THREE from 'three'
-import { SceneFormat, Viewer } from '@mkkellogg/gaussian-splats-3d'
+import { PreviewRenderer } from './previewRenderer'
 import { api } from '../../api'
 import { Badge, ErrorBox, Spinner, formatBytes, statusTone, useAsync } from '../../components/common'
 import { Icon } from '../../components/Icon'
 import { useI18n } from '../../i18n'
 import type { Placement, PlacementUpdate } from '../../types'
+import { bindPreviewControls } from './previewControls'
 
 /**
  * 3D preview + manual placement editor.
@@ -17,8 +18,7 @@ import type { Placement, PlacementUpdate } from '../../types'
  * indoor clouds onto the outdoor model, and the placement is written back into
  * transforms.json as a similarity transform.
  *
- * Controls follow the Blender convention: plain mouse moves the camera,
- * Alt + mouse moves the selected cloud.
+ * The preview shares one input surface for camera navigation and point-cloud placement.
  */
 export default function AdminTrainingPreview() {
   const { runId } = useParams<{ runId: string }>()
@@ -31,7 +31,7 @@ export default function AdminTrainingPreview() {
 
   const [placements, setPlacements] = useState<Record<string, Placement>>({})
   const [savedPlacements, setSavedPlacements] = useState<Record<string, Placement>>({})
-  const [hidden, setHidden] = useState<Record<string, boolean>>({})
+  const [visibilityOverrides, setVisibilityOverrides] = useState<Record<string, boolean>>({})
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadedCount, setLoadedCount] = useState(0)
@@ -47,8 +47,9 @@ export default function AdminTrainingPreview() {
   const [dragging, setDragging] = useState(false)
 
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const viewerRef = useRef<Viewer | null>(null)
-  const indexByKey = useRef<Record<string, number>>({})
+  const viewerRef = useRef<PreviewRenderer | null>(null)
+  const openingRef = useRef<THREE.PerspectiveCamera | null>(null)
+  const [verticalFov, setVerticalFov] = useState<number | null>(null)
   const dataRef = useRef(data)
   dataRef.current = data
   const selectedRef = useRef<string | null>(null)
@@ -59,12 +60,20 @@ export default function AdminTrainingPreview() {
   const editModeRef = useRef(false)
   editModeRef.current = editMode
 
-  // A new URL set or a new reference run means the point clouds change, which
-  // means a rebuild of the splat mesh (the viewer has no incremental add).
+  // Keep the active camera when placement metadata alone is refreshed.
   const sceneSignature = useMemo(
-    () => (data ? data.scenes.map((scene) => `${scene.key}@${scene.url}`).join('|') : ''),
-    [data],
+    () => (data && !error ? data.scenes.map((scene) => `${scene.key}@${scene.url}`).join('|') : null),
+    [data, error],
   )
+
+  const hidden = useMemo(() => {
+    const scenes = data?.scenes ?? []
+    const hostHasBlocks = scenes.some(scene => !scene.is_reference && !scene.merged)
+    const mergedReferences = new Set(scenes.filter(scene => scene.is_reference && scene.merged).map(scene => scene.run_id))
+    return Object.fromEntries(scenes.map(scene => [scene.key, visibilityOverrides[scene.key] ??
+      (scene.is_reference ? !scene.merged && mergedReferences.has(scene.run_id) : scene.merged && hostHasBlocks)]))
+  }, [data, visibilityOverrides])
+  const visibleCount = data?.scenes.filter(scene => !hidden[scene.key]).length ?? 0
 
   const candidateRuns = useMemo(
     () =>
@@ -84,61 +93,41 @@ export default function AdminTrainingPreview() {
     const current = dataRef.current
     if (!container || !current) return
 
-    let disposed = false
-    setLoading(true)
     setLoadError(null)
     setLoadedCount(0)
-    indexByKey.current = {}
-
-    const viewer = new Viewer({
-      // The 3DGS convention is +Y up in world space, so the camera up vector is -Y
-      cameraUp: [0, -1, 0],
-      initialCameraPosition: [0, -3, 9],
-      initialCameraLookAt: [0, 0, 0],
-      rootElement: container,
-      selfDrivenMode: true,
-      useBuiltInControls: true,
-      sharedMemoryForWorkers: false,
-      // Required: with a static scene the library bakes each scene transform in
-      // and moving a cloud at runtime would have no effect.
-      dynamicScene: true,
-      // Required for `scene.visible` (per-scene show / hide)
-      enableOptionalEffects: true,
-    })
+    let viewer: PreviewRenderer
+    const pose = current.initial_camera
+    try {
+      viewer = new PreviewRenderer(container, (ready, pending) => {
+        setLoadedCount(ready)
+        setLoading(pending)
+      }, setLoadError, pose?.vertical_fov_deg ? { vertical: pose.vertical_fov_deg } : undefined)
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err))
+      setLoading(false)
+      return
+    }
     viewerRef.current = viewer
-    viewer.start()
-
-    void (async () => {
-      try {
-        for (const scene of current.scenes) {
-          if (disposed) return
-          await viewer.addSplatScene(scene.url, {
-            // Don't let the loader guess the format from the URL — say it
-            format: SceneFormat.Ply,
-            showLoadingUI: false,
-            splatAlphaRemovalThreshold: 2,
-          })
-          if (disposed) return
-          // Scenes are appended in load order, so the last one is ours
-          indexByKey.current[scene.key] = viewer.splatMesh.scenes.length - 1
-          setLoadedCount((count) => count + 1)
-        }
-      } catch (err) {
-        if (!disposed) setLoadError(err instanceof Error ? err.message : String(err))
-      } finally {
-        if (!disposed) setLoading(false)
-      }
-    })()
-
+    const anchor = current.scenes.find(scene => scene.key === pose?.scene_key)
+    if (pose && anchor) {
+      const transform = placementMatrix(anchor.placement)
+      viewer.camera.position.fromArray(pose.position).applyMatrix4(transform)
+      viewer.camera.up.fromArray(pose.up).transformDirection(transform)
+      viewer.camera.lookAt(new THREE.Vector3().fromArray(pose.target).applyMatrix4(transform))
+      viewer.camera.updateMatrixWorld()
+      // Keep the photographed orientation, then use the scene's vertical for navigation.
+      if (pose.navigation_up) viewer.camera.up.fromArray(pose.navigation_up).transformDirection(transform)
+    }
+    if (current.coordinate_system === 'enu_metres') {
+      viewer.camera.up.set(0, 0, 1)
+      if (!pose || !anchor) viewer.camera.lookAt(0, 0, 0)
+    }
+    openingRef.current = viewer.camera.clone()
+    setVerticalFov(viewer.camera.fov)
     return () => {
-      disposed = true
-      try {
-        viewer.dispose()
-      } catch {
-        /* already torn down */
-      }
       viewerRef.current = null
-      indexByKey.current = {}
+      openingRef.current = null
+      viewer.dispose()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneSignature])
@@ -151,27 +140,7 @@ export default function AdminTrainingPreview() {
     setPlacements(initial)
     setSavedPlacements(cloneAll(initial))
 
-    // Visibility defaults, so it is obvious which cloud is being moved:
-    //  * this run's merged cloud sits exactly on top of its own blocks — hide it
-    //    (a drag of the merged cloud looks like "nothing moved")
-    //  * a reference run that has a merged cloud starts collapsed to that cloud
-    const hostHasBlocks = data.scenes.some(
-      (scene) => !scene.merged && !scene.is_reference,
-    )
-    const mergedRuns = new Set(
-      data.scenes
-        .filter((scene) => scene.is_reference && scene.merged)
-        .map((scene) => scene.run_id),
-    )
-    const hiddenInitial: Record<string, boolean> = {}
-    for (const scene of data.scenes) {
-      if (scene.is_reference) {
-        if (!scene.merged && mergedRuns.has(scene.run_id)) hiddenInitial[scene.key] = true
-      } else if (scene.merged && hostHasBlocks) {
-        hiddenInitial[scene.key] = true
-      }
-    }
-    setHidden(hiddenInitial)
+    setVisibilityOverrides({})
     setEditText({})
 
     // Select a block by default, not the merged cloud that covers it
@@ -180,44 +149,17 @@ export default function AdminTrainingPreview() {
     setSelectedKey((key) => (key && initial[key] ? key : (fallback?.key ?? null)))
   }, [data])
 
-  // Push placements / visibility into the viewer (no reload needed)
   useEffect(() => {
     const viewer = viewerRef.current
-    if (!viewer) return
-    for (const [key, placement] of Object.entries(placements)) {
-      const index = indexByKey.current[key]
-      if (index === undefined) continue
-      viewer.splatMesh.getScene(index).transform.copy(placementMatrix(placement))
+    if (!viewer || !data) return
+    const selected = data.scenes.find(scene => scene.key === selectedKey)
+    for (const scene of data.scenes) {
+      const dim = editMode && selected && selected.key !== scene.key && selected.is_reference === scene.is_reference
+      viewer.setScene(scene.key, scene.url, !hidden[scene.key],
+        placementMatrix(placements[scene.key] ?? scene.placement), dim ? 0.45 : 1)
     }
-  }, [placements, loadedCount])
-
-  useEffect(() => {
-    const viewer = viewerRef.current
-    if (!viewer) return
-    for (const [key, index] of Object.entries(indexByKey.current)) {
-      const scene = viewer.splatMesh.getScene(index)
-      if (scene) scene.visible = !hidden[key]
-    }
-  }, [hidden, loadedCount])
-
-  // Dim everything else in the same coordinate system, so the cloud that is
-  // about to move is unmistakable (cross-run clouds stay fully opaque: they sit
-  // in a different place and are the placement target)
-  useEffect(() => {
-    const viewer = viewerRef.current
-    const scenes = dataRef.current?.scenes
-    if (!viewer || !scenes) return
-    const selectedScene = scenes.find((scene) => scene.key === selectedKey)
-    for (const scene of scenes) {
-      const index = indexByKey.current[scene.key]
-      if (index === undefined) continue
-      const target = viewer.splatMesh.getScene(index)
-      if (!target) continue
-      const sameGroup = scene.is_reference === (selectedScene?.is_reference ?? false)
-      const isSelected = scene.key === selectedKey
-      target.opacity = !selectedScene || isSelected || !sameGroup ? 1.0 : 0.45
-    }
-  }, [selectedKey, loadedCount])
+    viewer.publishCounts()
+  }, [data, sceneSignature, hidden, placements, selectedKey, editMode])
 
   // ---------------------------------------------------------------- editing
 
@@ -264,114 +206,50 @@ export default function AdminTrainingPreview() {
 
   useEffect(() => {
     const container = containerRef.current
-    if (!container) return
-    let mode: 'move' | 'rotate' | null = null
-    let lastX = 0
-    let lastY = 0
-
-    const onPointerDown = (event: PointerEvent) => {
-      // Alt always edits; in edit mode a plain drag edits (Shift gives the
-      // camera back, so the view can still be moved without leaving the mode)
-      const wantsEdit = event.altKey || (editModeRef.current && !event.shiftKey)
-      if (!wantsEdit || !selectedRef.current) return
-      if (event.button !== 0 && event.button !== 2) return
-      mode = event.button === 2 ? 'rotate' : 'move'
-      lastX = event.clientX
-      lastY = event.clientY
-      // OrbitControls listens on this very element, and stopPropagation() only
-      // silences *other* nodes — its listener would still run and steal the
-      // drag. stopImmediatePropagation() plus disabling the controls is what
-      // actually holds the camera still.
-      event.stopImmediatePropagation()
-      event.preventDefault()
-      const controls = viewerRef.current?.controls
-      if (controls) controls.enabled = false
-      setDragging(true)
-      // A half-typed number must not keep hiding the live values
-      setEditText({})
-      window.addEventListener('pointermove', onPointerMove, true)
-      window.addEventListener('pointerup', onPointerUp, true)
-      window.addEventListener('pointercancel', onPointerUp, true)
-    }
-
-    const onPointerMove = (event: PointerEvent) => {
-      if (!mode) return
-      const dx = event.clientX - lastX
-      const dy = event.clientY - lastY
-      lastX = event.clientX
-      lastY = event.clientY
-      event.stopPropagation()
-      event.preventDefault()
-
-      if (mode === 'rotate') {
-        nudge((placement) => ({ ...placement, yaw: placement.yaw - dx * 0.006 }))
-        return
-      }
-
-      const viewer = viewerRef.current
-      const camera = viewer?.camera
-      if (!camera) return
-      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0)
-      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1)
-      nudge((placement) => {
-        const perPixel = worldPerPixel(placement)
-        const move = new THREE.Vector3()
-          .addScaledVector(right, dx * perPixel)
-          .addScaledVector(up, -dy * perPixel)
-        return {
-          ...placement,
-          offset: [
-            placement.offset[0] + move.x,
-            placement.offset[1] + move.y,
-            placement.offset[2] + move.z,
-          ],
-        }
-      })
-    }
-
-    const onPointerUp = () => {
-      mode = null
-      setDragging(false)
-      const controls = viewerRef.current?.controls
-      if (controls) controls.enabled = true
-      window.removeEventListener('pointermove', onPointerMove, true)
-      window.removeEventListener('pointerup', onPointerUp, true)
-      window.removeEventListener('pointercancel', onPointerUp, true)
-    }
-
-    const onWheel = (event: WheelEvent) => {
-      const wantsEdit = event.altKey || (editModeRef.current && !event.shiftKey)
-      if (!wantsEdit || !selectedRef.current) return
-      event.preventDefault()
-      // Same reason as pointerdown: the wheel handler of OrbitControls sits on
-      // this element too, so the propagation stop has to be "immediate"
-      event.stopImmediatePropagation()
-      const factor = Math.exp(-event.deltaY * 0.0015)
-      nudge((placement) => ({
+    const viewer = viewerRef.current
+    if (!container || !viewer) return
+    return bindPreviewControls(container, viewer.camera, {
+      wantsEdit: (event) => Boolean(selectedRef.current && (event.altKey || (editModeRef.current && !event.shiftKey))),
+      setEditing: (active) => {
+        setDragging(active)
+        if (active) setEditText({})
+      },
+      rotate: (dx) => nudge((placement) => ({ ...placement, yaw: placement.yaw - dx * 0.006 })),
+      scale: (deltaY) => nudge((placement) => ({
         ...placement,
-        scale: clamp(placement.scale * factor, 0.02, 50),
-      }))
-    }
+        scale: clamp(placement.scale * Math.exp(-deltaY * 0.0015), 0.02, 50),
+      })),
+      move: (dx, dy) => {
+        const { matrixWorld } = viewer.camera
+        const delta = new THREE.Vector3().setFromMatrixColumn(matrixWorld, 0).multiplyScalar(dx)
+        delta.addScaledVector(new THREE.Vector3().setFromMatrixColumn(matrixWorld, 1), -dy)
+        nudge((placement) => {
+          const scale = worldPerPixel(placement)
+          return {
+            ...placement,
+            offset: [
+              placement.offset[0] + delta.x * scale,
+              placement.offset[1] + delta.y * scale,
+              placement.offset[2] + delta.z * scale,
+            ],
+          }
+        })
+      },
+    }, setVerticalFov)
+  }, [sceneSignature, nudge, worldPerPixel])
 
-    const onContextMenu = (event: MouseEvent) => {
-      // Right-drag rotates the cloud; don't pop the browser menu on top of it
-      if (event.altKey || (editModeRef.current && !event.shiftKey)) event.preventDefault()
-    }
-
-    container.addEventListener('pointerdown', onPointerDown, true)
-    container.addEventListener('wheel', onWheel, { passive: false, capture: true })
-    container.addEventListener('contextmenu', onContextMenu)
-    return () => {
-      container.removeEventListener('pointerdown', onPointerDown, true)
-      container.removeEventListener('wheel', onWheel, true)
-      container.removeEventListener('contextmenu', onContextMenu)
-      window.removeEventListener('pointermove', onPointerMove, true)
-      window.removeEventListener('pointerup', onPointerUp, true)
-      window.removeEventListener('pointercancel', onPointerUp, true)
-      const controls = viewerRef.current?.controls
-      if (controls) controls.enabled = true
-    }
-  }, [nudge, worldPerPixel])
+  function resetCamera() {
+    const camera = viewerRef.current?.camera
+    const opening = openingRef.current
+    if (!camera || !opening) return
+    camera.position.copy(opening.position)
+    camera.quaternion.copy(opening.quaternion)
+    camera.fov = opening.fov
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    setVerticalFov(camera.fov)
+    containerRef.current?.focus({ preventScroll: true })
+  }
 
   // ---------------------------------------------------------------- saving
 
@@ -435,38 +313,46 @@ export default function AdminTrainingPreview() {
 
   return (
     <div className="preview-shell">
-      <div className="preview-bar">
-        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-          <Link className="btn btn-ghost sm" to="/admin/training">
-            ← {t('admin.preview.back')}
-          </Link>
-          <strong>{data.name}</strong>
-          <Badge tone={statusTone(data.status)}>{t(`training.status.${data.status}` as never)}</Badge>
-          <span className="small muted">
-            {t('admin.preview.coordinate')}:{' '}
-            {['colmap_world', 'enu_metres'].includes(data.coordinate_system)
-              ? t(`admin.preview.coordinate.${data.coordinate_system}` as never)
-              : data.coordinate_system}
-          </span>
+      <header className="preview-bar">
+        <div className="preview-heading">
+          <Link className="preview-back" to="/admin/training"><Icon name="arrowLeft" size={14} /> {t('admin.preview.back')}</Link>
+          <div className="row">
+            <h1>{data.name}</h1>
+            <Badge tone={statusTone(data.status)}>{t(`training.status.${data.status}` as never)}</Badge>
+          </div>
+        </div>
+        <div className="row preview-tools">
           <button
             type="button"
             className={`btn sm ${editMode ? 'btn-primary' : 'btn-ghost'}`}
             disabled={!selected}
+            aria-pressed={editMode}
             title={t('admin.preview.editHint')}
             onClick={() => setEditMode((value) => !value)}
           >
             <Icon name="move" size={15} /> {editMode ? t('admin.preview.editExit') : t('admin.preview.editEnter')}
           </button>
+          {verticalFov !== null && (
+            <button type="button" className="btn btn-ghost sm" onClick={resetCamera}>
+              <Icon name="refresh" size={14} /> {t('admin.preview.resetCamera')}
+            </button>
+          )}
         </div>
-        <span className="small muted">
-          {loading
-            ? t('admin.preview.loadingScene', { done: loadedCount, total: data.scenes.length })
-            : t('admin.preview.loaded', { count: loadedCount })}
-        </span>
-      </div>
+      </header>
 
       <div className="preview-body">
-        <div className={`preview-canvas${editMode && selected ? ' edit-active' : ''}`} ref={containerRef}>
+        <div
+          className={`preview-canvas${editMode && selected ? ' edit-active' : ''}`}
+          ref={containerRef}
+          tabIndex={0}
+          role="region"
+          aria-label={t('admin.preview.title')}
+          aria-describedby="preview-camera-hint"
+        >
+          <div className="preview-readout">
+            <span>{loading ? t('admin.preview.loadingScene', { done: loadedCount, total: visibleCount }) : t('admin.preview.loaded', { count: loadedCount })}</span>
+            {verticalFov !== null && <span>{t('admin.preview.verticalFov', { degrees: round(verticalFov, 1) })}</span>}
+          </div>
           {editMode && selected && selectedPlacement ? (
             <div className="preview-toast">
               <div>
@@ -494,42 +380,40 @@ export default function AdminTrainingPreview() {
         </div>
 
         <aside className="preview-panel">
-          <h4>{t('admin.preview.referenceTitle')}</h4>
-          <p className="small muted">{t('admin.preview.referenceHint')}</p>
-          {candidateRuns.length === 0 ? (
-            <p className="small muted">{t('admin.preview.referenceEmpty')}</p>
-          ) : (
-            <ul className="preview-scenes">
-              {candidateRuns.map((run) => (
-                <li
-                  key={run.id}
-                  className={reference.includes(run.id) ? 'active' : ''}
-                  onClick={() =>
-                    setReference((current) =>
-                      current.includes(run.id)
-                        ? current.filter((value) => value !== run.id)
-                        : [...current, run.id],
-                    )
-                  }
-                >
-                  <input type="checkbox" checked={reference.includes(run.id)} readOnly />
-                  <div className="preview-scene-text">
-                    <div>
-                      #{run.id} {run.name}
-                    </div>
-                    <div className="small muted">
-                      {run.scope_kind === 'outdoor'
-                        ? t('admin.preview.outdoor')
-                        : t('admin.preview.indoor')}
-                      {' · '}
-                      {t('admin.preview.blocksCount', { count: run.block_total })}
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-
+          <details className="preview-references">
+            <summary>{t('admin.preview.referenceTitle')}{reference.length > 0 && ` (${reference.length})`}</summary>
+            <p className="small muted">{t('admin.preview.referenceHint')}</p>
+            {candidateRuns.length === 0 ? (
+              <p className="small muted">{t('admin.preview.referenceEmpty')}</p>
+            ) : (
+              <ul className="preview-scenes">
+                {candidateRuns.map((run) => (
+                  <li
+                    key={run.id}
+                    className={reference.includes(run.id) ? 'active' : ''}
+                  >
+                    <label className="preview-reference">
+                      <input type="checkbox" checked={reference.includes(run.id)} onChange={() =>
+                        setReference(current => current.includes(run.id)
+                          ? current.filter(value => value !== run.id) : [...current, run.id])} />
+                      <span className="preview-scene-text">
+                        <span>
+                          #{run.id} {run.name}
+                        </span>
+                        <span className="small muted">
+                          {run.scope_kind === 'outdoor'
+                            ? t('admin.preview.outdoor')
+                            : t('admin.preview.indoor')}
+                          {' · '}
+                          {t('admin.preview.blocksCount', { count: run.block_total })}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </details>
           <div className="divider" />
 
           <h4>{t('admin.preview.scenes')}</h4>
@@ -541,48 +425,50 @@ export default function AdminTrainingPreview() {
                 <li
                   key={scene.key}
                   className={selectedKey === scene.key ? 'active' : ''}
-                  onClick={() => setSelectedKey(scene.key)}
                 >
                   <input
                     type="checkbox"
                     checked={!hidden[scene.key]}
-                    onClick={(event) => event.stopPropagation()}
                     onChange={() =>
-                      setHidden((current) => ({ ...current, [scene.key]: !current[scene.key] }))
+                      setVisibilityOverrides((current) => ({ ...current, [scene.key]: !hidden[scene.key] }))
                     }
                     title={t('admin.preview.visible')}
+                    aria-label={`${t('admin.preview.visible')} · ${scene.name}`}
                   />
-                  <span
-                    className="preview-dot"
-                    style={{
-                      background: `rgb(${scene.color
-                        .map((channel) => Math.round(channel * 255))
-                        .join(',')})`,
-                    }}
-                  />
-                  <div className="preview-scene-text">
-                    <div>
-                      {scene.merged
-                        ? t('admin.preview.merged')
-                        : `${t('admin.preview.block')}: ${scene.name}`}
-                      {scene.is_reference ? ` · #${scene.run_id}` : ''}
-                      {scene.transform_source === 'manual' ? (
-                        <span className="ok-text" title={t('admin.preview.placed')}>
-                          {' '}
-                          <Icon name="check" size={13} />
-                        </span>
-                      ) : null}
-                      {placementsEqual(placements[scene.key], savedPlacements[scene.key]) ? null : (
-                        <span className="warn-text"> *</span>
-                      )}
-                    </div>
-                    <div className="small muted">
-                      {scene.gaussians > 0
-                        ? `${scene.gaussians.toLocaleString()} ${t('admin.training.blockGaussians')}`
-                        : ''}
-                      {scene.size_bytes ? ` · ${formatBytes(scene.size_bytes)}` : ''}
-                    </div>
-                  </div>
+                  <button type="button" className="preview-scene-select"
+                    aria-pressed={selectedKey === scene.key} onClick={() => setSelectedKey(scene.key)}>
+                    <span
+                      className="preview-dot"
+                      style={{
+                        background: `rgb(${scene.color
+                          .map((channel) => Math.round(channel * 255))
+                          .join(',')})`,
+                      }}
+                    />
+                    <span className="preview-scene-text">
+                      <span>
+                        {scene.merged
+                          ? t('admin.preview.merged')
+                          : `${t('admin.preview.block')}: ${scene.name}`}
+                        {scene.is_reference ? ` · #${scene.run_id}` : ''}
+                        {scene.transform_source === 'manual' ? (
+                          <span className="ok-text" title={t('admin.preview.placed')}>
+                            {' '}
+                            <Icon name="check" size={13} />
+                          </span>
+                        ) : null}
+                        {placementsEqual(placements[scene.key], savedPlacements[scene.key]) ? null : (
+                          <span className="warn-text"> *</span>
+                        )}
+                      </span>
+                      <span className="small muted">
+                        {scene.gaussians > 0
+                          ? `${scene.gaussians.toLocaleString()} ${t('admin.training.blockGaussians')}`
+                          : ''}
+                        {scene.size_bytes ? ` · ${formatBytes(scene.size_bytes)}` : ''}
+                      </span>
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -760,8 +646,10 @@ export default function AdminTrainingPreview() {
           ) : null}
 
           <div className="divider" />
+          <p className="small muted">{t('admin.preview.coordinate')} · {['colmap_world', 'enu_metres'].includes(data.coordinate_system)
+            ? t(`admin.preview.coordinate.${data.coordinate_system}` as never) : data.coordinate_system}</p>
           <p className="small muted">{t('admin.preview.gizmoHint')}</p>
-          <p className="small muted">{t('admin.preview.cameraHint')}</p>
+          <p className="small muted" id="preview-camera-hint">{t('admin.preview.cameraHint')}</p>
           <p className="small muted">{t('admin.preview.manualNote')}</p>
         </aside>
       </div>

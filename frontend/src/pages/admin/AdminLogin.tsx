@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth'
-import { ErrorBox, LanguageSwitcher } from '../../components/common'
-import { BrandMark } from '../../components/Icon'
+import { ErrorBox } from '../../components/common'
+import { PublicHeader } from '../../components/PublicHeader'
 import { useI18n } from '../../i18n'
 
 // The three fixed administrators. Which one you are decides what you may do:
@@ -37,18 +37,8 @@ export default function AdminLogin() {
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-card">
-        <div className="row between" style={{ marginBottom: 20 }}>
-          <div className="auth-brand" style={{ marginBottom: 0 }}>
-            <BrandMark size={26} />
-            {t('app.name')}
-          </div>
-          <LanguageSwitcher compact />
-        </div>
-
+    <div className="portal-auth"><PublicHeader /><main className="portal-auth-main"><div className="portal-auth-card">
         <h1>{t('admin.login.title')}</h1>
-        <p className="sub">{t('admin.login.pick')}</p>
 
         <form onSubmit={submit}>
           <label className="field">
@@ -76,7 +66,7 @@ export default function AdminLogin() {
             />
           </label>
 
-          {error ? <ErrorBox error={error} /> : null}
+          {error ? <div role="alert"><ErrorBox error={error} /></div> : null}
 
           <button type="submit" className="btn btn-primary btn-lg block" disabled={busy || !password}>
             {busy ? t('common.loading') : t('admin.login.submit')}
@@ -85,6 +75,6 @@ export default function AdminLogin() {
 
         <p className="hint" style={{ marginTop: 12 }}>{t('admin.login.forgot')}</p>
       </div>
-    </div>
+    </main></div>
   )
 }

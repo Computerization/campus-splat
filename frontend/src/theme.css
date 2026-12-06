@@ -1,0 +1,86 @@
+/* Palettes adapted from Kiranism/next-shadcn-dashboard-starter, MIT.
+   The original copyright notice is distributed in /theme-LICENSE.txt. */
+:root[data-theme='mono'] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-alt: #f5f5f5;
+  --text: #171717;
+  --muted: #666666;
+  --line: #e5e5e5;
+  --primary: #707070;
+  --primary-foreground: #ffffff;
+  --accent-soft: #eeeeee;
+  --accent-ink: #414141;
+  --sidebar-surface: #f7f7f7;
+}
+:root[data-theme='light-green'] {
+  --bg: #fcfdf8;
+  --surface: #ffffff;
+  --surface-alt: #f1f5f9;
+  --text: #172033;
+  --muted: #59677c;
+  --line: #dfe5ed;
+  --primary: oklch(0.8871 0.2122 128.5041);
+  --primary-foreground: #10140a;
+  --accent-soft: #e1f6e9;
+  --accent-ink: #28683d;
+  --sidebar-surface: #f3f5ed;
+}
+:root[data-theme='claude'] {
+  --bg: #faf9f5;
+  --surface: #fffefa;
+  --surface-alt: #f0eee6;
+  --text: #403e34;
+  --muted: #68675e;
+  --line: #dddcd3;
+  --primary: #ae5030;
+  --primary-foreground: #ffffff;
+  --accent-soft: #f5e7df;
+  --accent-ink: #92482d;
+  --sidebar-surface: #f3f1e9;
+}
+
+.theme-picker {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  vertical-align: middle;
+  color: var(--text);
+}
+.theme-picker select {
+  appearance: none;
+  width: auto;
+  max-width: 100%;
+  min-height: 38px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 25px 0 29px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.theme-picker select:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.theme-picker-dot, .theme-picker svg {
+  position: absolute;
+  pointer-events: none;
+}
+.theme-picker-dot {
+  left: 11px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
+}
+.theme-picker svg { right: 8px; }
+@media (pointer: coarse) {
+  .theme-picker select { min-height: 44px; }
+}

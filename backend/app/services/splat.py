@@ -18,7 +18,9 @@ they can be unit tested and reused by both the backend and the training script:
 from __future__ import annotations
 
 import math
+import json
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
 
@@ -214,19 +216,19 @@ def merge_ply(
 # ---------------------------------------------------------------- COLMAP models
 
 
-def _read_colmap_lines(path: Path, *, keep_empty: bool = False) -> list[str]:
-    """Read a COLMAP text model file.
+def _read_colmap_lines(path: Path):
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            if line.strip() and not line.lstrip().startswith("#"):
+                yield line.strip()
 
-    ``keep_empty`` matters for images.txt: the second line of an image (its 2D
-    observations) is *legitimately* empty when nothing was triangulated, and
-    dropping it would shift every following pair.
-    """
-    if not path.exists():
-        raise FileNotFoundError(f"COLMAP 模型缺少 {path.name}：{path}")
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    if keep_empty:
-        return [line for line in lines if not line.lstrip().startswith("#")]
-    return [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
+
+def reusable_text_model(output: Path) -> Path | None:
+    for name in ("sparse_geo", "sparse_txt"):
+        model = output / name
+        if all((model / file).is_file() for file in ("cameras.txt", "images.txt", "points3D.txt")):
+            return model
+    return None
 
 
 def write_colmap_subset_model(
@@ -244,118 +246,105 @@ def write_colmap_subset_model(
     """
     model_dir = Path(model_txt_dir)
     out_dir = Path(out_dir)
-    keep_names = {Path(name).name for name in image_names}
-    if not keep_names:
+    requested = {Path(name).as_posix() for name in image_names}
+    if not requested:
         raise ValueError("没有指定要保留的图像")
 
-    cameras = _read_colmap_lines(model_dir / "cameras.txt")
-    image_lines = _read_colmap_lines(model_dir / "images.txt", keep_empty=True)
-    points_lines = _read_colmap_lines(model_dir / "points3D.txt")
+    # Per-frame observations can occupy several GB. Index the small pose lines
+    # and seek to a selected frame's observations only when writing it.
+    poses = {}
+    by_basename: dict[str, list[str]] = {}
+    images_path = model_dir / "images.txt"
+    with images_path.open("rb") as images:
+        while line := images.readline():
+            if line.lstrip().startswith(b"#") or not line.strip():
+                continue
+            fields = line.decode("utf-8").strip().split(maxsplit=9)
+            offset = images.tell()
+            if len(fields) != 10 or not images.readline():
+                raise ValueError("COLMAP 图像记录不完整")
+            name = fields[9]
+            if name in poses:
+                raise ValueError(f"重复的 COLMAP 图像路径：{name}")
+            poses[name] = (fields, offset)
+            by_basename.setdefault(Path(name).name, []).append(name)
 
-    # images.txt is two lines per image: the pose, then its 2D observations.
-    kept_images: list[tuple[int, str, str, str]] = []
-    for index in range(0, len(image_lines) - 1, 2):
-        pose = image_lines[index]
-        observations = image_lines[index + 1]
-        tokens = pose.split()
-        if len(tokens) < 10:
+    selected = set()
+    for name in requested:
+        basename = Path(name).name
+        if name in poses:
+            match = name
+        elif name == basename and basename in by_basename:
+            # Older plans used bare filenames. Accept those only when unambiguous.
+            matches = by_basename[basename]
+            if len(matches) != 1:
+                raise ValueError(f"图像文件名对应多个相机目录：{basename}")
+            match = matches[0]
+        elif basename in poses:  # Old mock models omitted the camera directory.
+            match = basename
+        else:
             continue
-        image_id = int(tokens[0])
-        name = tokens[9]
-        if Path(name).name not in keep_names:
-            continue
-        kept_images.append((image_id, pose, observations, name))
+        if match in selected:
+            raise ValueError(f"多个训练输入对应同一个位姿：{match}")
+        selected.add(match)
+    if not selected:
+        raise ValueError("整栋楼的 COLMAP 模型里没有这个房间的照片，请检查房间之间的连接键")
 
-    if not kept_images:
-        raise ValueError(
-            "整栋楼的 COLMAP 模型里没有这个房间的照片 —— "
-            "通常是连接键（走廊重叠 / 楼梯间 / 门口朝外那张）拍漏了"
-        )
-
-    kept_images.sort(key=lambda item: item[0])
-    image_id_map = {old: new for new, (old, _, _, _) in enumerate(kept_images, start=1)}
-
-    # Camera ids are renumbered too, keeping only the cameras we actually use.
-    camera_tokens: dict[int, list[str]] = {}
-    for line in cameras:
-        tokens = line.split()
-        if tokens:
-            camera_tokens[int(tokens[0])] = tokens
-    used_cameras = sorted(
-        {int(pose.split()[8]) for _, pose, _, _ in kept_images}
-    )
-    camera_id_map = {old: new for new, old in enumerate(used_cameras, start=1)}
-
+    records = sorted((poses[name] for name in selected), key=lambda rec: int(rec[0][0]))
+    image_ids = {int(fields[0]): i for i, (fields, _) in enumerate(records, start=1)}
+    cameras = {int(line.split()[0]): line.split() for line in _read_colmap_lines(model_dir / "cameras.txt")}
+    camera_ids = {cid: i for i, cid in enumerate(sorted({int(f[8]) for f, _ in records}), start=1)}
     out_dir.mkdir(parents=True, exist_ok=True)
+    with (out_dir / "cameras.txt").open("w", encoding="utf-8", newline="\n") as dest:
+        dest.write("# CAMERA_ID MODEL WIDTH HEIGHT PARAMS[]\n")
+        for old, new in camera_ids.items():
+            dest.write(" ".join([str(new), *cameras[old][1:]]) + "\n")
 
-    with (out_dir / "cameras.txt").open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write("# Camera list with one line of data per camera:\n")
-        handle.write("#   CAMERA_ID, MODEL, WIDTH, HEIGHT, PARAMS[]\n")
-        for old_id in used_cameras:
-            tokens = camera_tokens.get(old_id)
-            if tokens is None:
+    # Only the ID remapping survives between the point and image passes. Keep
+    # indices within each frame intact, since tracks address those 2D positions.
+    point_ids = {}
+    with (out_dir / "points3D.txt").open("w", encoding="utf-8", newline="\n") as dest:
+        dest.write("# POINT3D_ID X Y Z R G B ERROR TRACK[]\n")
+        for line in _read_colmap_lines(model_dir / "points3D.txt"):
+            fields = line.split()
+            track = []
+            for image, obs in zip(fields[8::2], fields[9::2]):
+                new_image = image_ids.get(int(image))
+                if new_image is not None:
+                    track.extend((str(new_image), obs))
+            if track:
+                new = len(point_ids) + 1
+                point_ids[int(fields[0])] = new
+                dest.write(" ".join([str(new), *fields[1:8], *track]) + "\n")
+
+    with images_path.open("rb") as src, (out_dir / "images.txt").open("w", encoding="utf-8", newline="\n") as dest:
+        dest.write("# IMAGE_ID QW QX QY QZ TX TY TZ CAMERA_ID NAME, followed by POINTS2D[]\n")
+        for fields, offset in records:
+            dest.write(" ".join([str(image_ids[int(fields[0])]), *fields[1:8],
+                                 str(camera_ids[int(fields[8])]), fields[9]]) + "\n")
+            src.seek(offset)
+            obs = src.readline().decode("utf-8").split()
+            for i in range(2, len(obs), 3):
+                obs[i] = str(point_ids.get(int(obs[i]), -1))
+            dest.write(" ".join(obs) + "\n")
+
+    return {"images": len(records), "cameras": len(camera_ids), "points": len(point_ids)}
+
+
+def _camera_records(path: Path):
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            if line.lstrip().startswith("#") or not line.strip():
                 continue
-            handle.write(" ".join([str(camera_id_map[old_id]), *tokens[1:]]) + "\n")
-
-    with (out_dir / "images.txt").open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write("# Image list with two lines of data per image:\n")
-        handle.write("#   IMAGE_ID, QW, QX, QY, QZ, TX, TY, TZ, CAMERA_ID, NAME\n")
-        handle.write("#   POINTS2D[] as (X, Y, POINT3D_ID)\n")
-        for old_id, pose, observations, _ in kept_images:
-            tokens = pose.split()
-            tokens[0] = str(image_id_map[old_id])
-            tokens[8] = str(camera_id_map.get(int(tokens[8]), 1))
-            handle.write(" ".join(tokens) + "\n")
-            handle.write(observations + "\n")
-
-    # points3D.txt: keep the points observed by at least one kept image, and
-    # remap both their own ids and the ids inside the track.
-    with (out_dir / "points3D.txt").open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write("# 3D point list with one line of data per point:\n")
-        handle.write("#   POINT3D_ID, X, Y, Z, R, G, B, ERROR, TRACK[] as (IMAGE_ID, POINT2D_IDX)\n")
-        next_point_id = 1
-        for line in points_lines:
-            tokens = line.split()
-            if len(tokens) < 8:
-                continue
-            track: list[tuple[int, str]] = []
-            index = 8
-            while index + 1 < len(tokens):
-                old_image_id = int(tokens[index])
-                point2d_index = tokens[index + 1]
-                if old_image_id in image_id_map:
-                    track.append((image_id_map[old_image_id], point2d_index))
-                index += 2
-            if not track:
-                continue
-            head = [str(next_point_id), *tokens[1:8]]
-            tail = [str(value) for pair in track for value in pair]
-            handle.write(" ".join(head + tail) + "\n")
-            next_point_id += 1
-
-    return {
-        "images": len(kept_images),
-        "cameras": len(used_cameras),
-        "points": next_point_id - 1,
-    }
+            observations = next(stream, None)
+            tokens = line.split(maxsplit=9)
+            if len(tokens) == 10 and observations is not None:
+                yield tokens, observations
 
 
-def camera_centers(model_txt_dir: str | Path) -> dict[str, list[float]]:
-    """Camera centre per image (world coordinates) from a COLMAP text model.
-
-    COLMAP stores world-to-camera (q, t); the camera centre is ``-R^T t``. Used
-    for the block positions in transforms.json, i.e. what the viewer needs in
-    order to lay the blocks out next to each other.
-    """
-    model_dir = Path(model_txt_dir)
-    lines = _read_colmap_lines(model_dir / "images.txt", keep_empty=True)
-    centers: dict[str, list[float]] = {}
-    for index in range(0, len(lines) - 1, 2):
-        tokens = lines[index].split()
-        if len(tokens) < 10:
-            continue
+def _camera_poses(path: Path):
+    for tokens, observations in _camera_records(path):
         qw, qx, qy, qz, tx, ty, tz = (float(value) for value in tokens[1:8])
-        name = tokens[9]
 
         norm = math.sqrt(qw * qw + qx * qx + qy * qy + qz * qz) or 1.0
         qw, qx, qy, qz = qw / norm, qx / norm, qy / norm, qz / norm
@@ -369,8 +358,153 @@ def camera_centers(model_txt_dir: str | Path) -> dict[str, list[float]]:
             dtype=np.float64,
         )
         center = -rotation.T @ np.array([tx, ty, tz], dtype=np.float64)
-        centers[Path(name).name] = [float(value) for value in center]
-    return centers
+        yield tokens[9].strip(), center, rotation, int(tokens[8]), observations
+
+
+def camera_centers(model_txt_dir: str | Path, *, full_names: bool = False) -> dict[str, list[float]]:
+    """World-space COLMAP camera centres, -Rᵀt."""
+    return {(name if full_names else Path(name).name): center.tolist()
+            for name, center, _, _, _ in _camera_poses(Path(model_txt_dir) / "images.txt")}
+
+
+def _navigation_up(rotations: np.ndarray, fallback: np.ndarray) -> np.ndarray:
+    """Fit the horizon plane to camera right axes, ignoring occasional rolled views."""
+    rights = rotations[:, 0]
+    image_ups = -rotations[:, 1]
+    typical_up = np.median(image_ups, axis=0)
+    if np.linalg.norm(typical_up) < 1e-6:
+        typical_up = fallback
+    typical_up = typical_up / np.linalg.norm(typical_up)
+
+    # Deterministically sample candidate plane normals and select by median
+    # angular residual. Refit the scatter matrix using all consistent views.
+    sample = rights[np.linspace(0, len(rights) - 1, min(24, len(rights)), dtype=int)]
+    a, b = np.triu_indices(len(sample), k=1)
+    normals = np.cross(sample[a], sample[b])
+    lengths = np.linalg.norm(normals, axis=1)
+    usable = lengths > 0.1
+    if not usable.any():
+        return typical_up
+    normals = normals[usable] / lengths[usable, None]
+    median_errors = np.median(np.abs(normals @ sample.T), axis=1)
+    residual = np.abs(rights @ normals[np.argmin(median_errors)])
+    inliers = residual <= max(0.04, 3 * np.median(residual))
+    axes = rights[inliers]
+    values, vectors = np.linalg.eigh(axes.T @ axes / len(axes))
+    if values[1] - values[0] < max(0.002, values[0]):
+        return typical_up
+    up = vectors[:, 0]
+    alignment = np.median(image_ups[inliers] @ up)
+    if abs(alignment) < 1e-6:
+        alignment = fallback @ up
+    return -up if alignment < 0 else up
+
+
+@lru_cache(maxsize=32)
+def _model_navigation_up(path: Path, modified_ns: int, size: int):
+    rotations = [r for _, _, r, _, _ in _camera_poses(path) if np.isfinite(r).all()]
+    if rotations:
+        return _navigation_up(np.array(rotations), -rotations[0][1]).tolist()
+    return None
+
+
+def _with_navigation_up(camera: dict, model_txt_dir: Path) -> dict:
+    try:
+        axis = np.asarray(camera.get("navigation_up"), dtype=float)
+        if axis.shape == (3,):
+            length = math.hypot(*axis)
+            if math.isfinite(length) and length > 1e-9:
+                return {**camera, "navigation_up": (axis / length).tolist()}
+    except (TypeError, ValueError):
+        pass
+    path = model_txt_dir / "images.txt"
+    try:
+        stat = path.stat()
+        navigation_up = _model_navigation_up(path, stat.st_mtime_ns, stat.st_size)
+    except (OSError, ValueError):
+        navigation_up = None
+    if navigation_up is None:
+        up = np.asarray(camera["up"], dtype=float)
+        navigation_up = (up / np.linalg.norm(up)).tolist()
+    return {**camera, "navigation_up": navigation_up}
+
+
+def preview_camera(model_txt_dir: Path) -> dict | None:
+    verified = model_txt_dir.parent / "preview_camera.json"
+    if verified.is_file():
+        try:
+            camera = json.loads(verified.read_text(encoding="utf-8"))
+            vectors = np.asarray([camera[key] for key in ("position", "target", "up")], dtype=float)
+            if isinstance(camera.get("image"), str) and vectors.shape == (3, 3) and np.isfinite(vectors).all():
+                position, target, up = vectors
+                if np.linalg.norm(np.cross(target - position, up)) > 1e-9:
+                    return _with_navigation_up(camera, model_txt_dir)
+        except (OSError, KeyError, TypeError, ValueError):
+            pass
+    candidates = preview_camera_candidates(model_txt_dir)
+    return _with_navigation_up(candidates[0], model_txt_dir) if candidates else None
+
+
+def preview_camera_candidates(model_txt_dir: Path) -> tuple[dict, ...]:
+    path = model_txt_dir / "images.txt"
+    cameras = model_txt_dir / "cameras.txt"
+    if not path.is_file() or not cameras.is_file():
+        return ()
+    stat = path.stat()
+    return _preview_camera(path, stat.st_mtime_ns, stat.st_size, cameras.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=32)
+def _preview_camera(path: Path, modified_ns: int, size: int, intrinsics_ns: int) -> tuple[dict, ...]:
+    """Choose a well-observed capture pose looking into the sampled camera path."""
+    bounds = {}
+    for line in _read_colmap_lines(path.with_name("cameras.txt")):
+        cam, model, width, height, *params = line.split()
+        if model.startswith(("SIMPLE_", "RADIAL")):
+            fx, cx, cy = map(float, params[:3])
+            fy = fx
+        else:
+            fx, fy, cx, cy = map(float, params[:4])
+        if fx > 0 and fy > 0:
+            bounds[int(cam)] = (-cx/fx, (int(width)-cx)/fx, -cy/fy, (int(height)-cy)/fy)
+    views = []
+    for name, center, rotation, cam, observations in _camera_poses(path):
+        support = sum(pid != "-1" for pid in observations.split()[2::3])
+        if support and cam in bounds and np.isfinite(center).all() and np.isfinite(rotation).all():
+            views.append((name, center, rotation, support, bounds[cam]))
+    if not views:
+        return ()
+    views.sort(key=lambda view: view[0])
+    positions = np.array([v[1] for v in views])
+    support = np.array([v[3] for v in views])
+    eligible = np.flatnonzero(support >= np.median(support))
+    candidates = eligible[np.linspace(0, len(eligible) - 1, min(256, len(eligible)), dtype=int)]
+    sample = positions[np.linspace(0, len(views) - 1, min(256, len(views)), dtype=int)]
+    extent = max(1e-6, float(np.percentile(np.linalg.norm(sample - np.median(sample, axis=0), axis=1), 75)))
+
+    def score(i):
+        x, y, z = ((sample - positions[i]) @ views[i][2].T).T
+        left, right, top, bottom = views[i][4]
+        visible = ((z > extent * .04) & (z < 2 * extent) & (x > left*z) & (x < right*z)
+                   & (y > top*z) & (y < bottom*z))
+        return int(visible.sum()), int(support[i])
+
+    selected = []
+    for index in sorted(candidates, key=score, reverse=True):
+        if all(abs(index - other) >= max(1, len(views) // 32) for other in selected):
+            selected.append(index)
+        if len(selected) == 16:
+            break
+    def camera(i):
+        name, center, rotation, _, (left, right, top, bottom) = views[i]
+        return {
+            "image": name, "position": center.tolist(),
+            "target": (center + rotation[2]).tolist(), "up": (-rotation[1]).tolist(),
+            "horizontal_fov_deg": math.degrees(2 * math.atan(min(-left, right))),
+            "vertical_fov_deg": math.degrees(2 * math.atan(min(-top, bottom))),
+        }
+
+    return tuple(camera(i) for i in selected)
 
 
 def write_gps_file(entries: Iterable[tuple[str, float, float, float | None]], dest: str | Path) -> int:

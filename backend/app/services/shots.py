@@ -17,8 +17,6 @@ import math
 COVERAGE_M2_PER_SHOT = 5.0
 # Below this a room cannot be reconstructed at all (COLMAP needs the overlap).
 MIN_SHOTS = 4
-# Matches the cap in schemas.CheckpointCreateIn.
-MAX_SHOTS = 64
 
 
 def suggest_shot_count(
@@ -37,4 +35,4 @@ def suggest_shot_count(
         return None
     length, width, height = values
     surface = 2 * (length * width + length * height + width * height)
-    return max(MIN_SHOTS, min(MAX_SHOTS, math.ceil(surface / COVERAGE_M2_PER_SHOT)))
+    return max(MIN_SHOTS, math.ceil(surface / COVERAGE_M2_PER_SHOT))

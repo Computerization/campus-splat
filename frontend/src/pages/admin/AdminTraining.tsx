@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api'
 import {
@@ -18,7 +18,7 @@ import {
 } from '../../components/common'
 import { Icon } from '../../components/Icon'
 import { useI18n } from '../../i18n'
-import type { TrainingBlock, TrainingParams, TrainingRun } from '../../types'
+import type { TrainingBlock, TrainingParams, TrainingPreflight, TrainingRun } from '../../types'
 
 /**
  * The admin side of docs/training-pipeline.md: queue a run (one pose solve per
@@ -27,13 +27,19 @@ import type { TrainingBlock, TrainingParams, TrainingRun } from '../../types'
  */
 
 const DEFAULT_PARAMS: TrainingParams = {
-  iterations: 30_000,
+  use_source_registered: false,
+  recipe: 'brush_detail',
+  iterations: 100_000,
   image_resize: 2000,
   train_resize: 1600,
-  toolchain: '3dgs',
+  toolchain: 'ooobrush',
+  gsplat_strategy: 'configured',
   data_factor: 1,
   matcher: 'auto',
   block_max_photos: 600,
+  joint_checkpoint: true,
+  joint_task: false,
+  video_frame_limit: 0,
   merge_blocks: true,
   rtk_align: true,
 }
@@ -59,12 +65,16 @@ function formatGaussians(value: number): string {
 }
 
 export default function AdminTraining() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const { formatDuration } = useTimeFormat()
 
   const [selectedTask, setSelectedTask] = useState('')
   const [runName, setRunName] = useState('')
-  const [params, setParams] = useState<TrainingParams>(DEFAULT_PARAMS)
+  const [showSetup, setShowSetup] = useState(false)
+  const [runFilter, setRunFilter] = useState('')
+  const [formParams, setParams] = useState<TrainingParams>(DEFAULT_PARAMS)
+  const [toolchainChosen, setToolchainChosen] = useState(false)
+  const [reuseRunId, setReuseRunId] = useState('')
   const [advanced, setAdvanced] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -75,37 +85,56 @@ export default function AdminTraining() {
   const [deleteFiles, setDeleteFiles] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
-  const { data: runs, loading, reload, silentRefresh } = useAsync(() => api.trainingRuns(30), [])
-  const { data: tasks } = useAsync(() => api.listTasks(false), [])
+  const { data: runs, error: runsError, loading, reload, silentRefresh } = useAsync(() => api.trainingRuns(30), [])
+  const { data: tasks, silentRefresh: refreshTasks } = useAsync(() => api.listTasks(false), [])
   const { data: system, silentRefresh: refreshSystem } = useAsync(() => api.systemInfo(), [])
-  const { data: preflight, loading: preflightLoading } = useAsync(
-    () =>
-      selectedTask
-        ? api.trainingPreflight(Number(selectedTask), params)
-        : Promise.resolve(null),
-    // Every trainer parameter that changes the command template belongs here —
-    // the preflight reports on the toolchain the run would actually use.
-    [selectedTask, params.block_max_photos, params.toolchain, params.data_factor, params.iterations],
-  )
+  const chains = system?.training_queue?.toolchains
+  const formal = formParams.recipe === 'brush_detail'
+  const params: TrainingParams = !formal && !toolchainChosen && !chains?.['3dgs']?.configured && chains?.gsplat?.configured
+    ? { ...formParams, toolchain: 'gsplat' } : formParams
+  const currentTask = tasks?.find(item => String(item.task.id) === selectedTask)
+  const queryKey = JSON.stringify([selectedTask, currentTask?.photo_total, reuseRunId, params.block_max_photos,
+    params.joint_checkpoint, params.joint_task, params.video_frame_limit, params.toolchain,
+    params.recipe, params.gsplat_strategy, params.data_factor, params.iterations, params.use_source_registered])
+  const [check, setCheck] = useState<{ key: string; data?: TrainingPreflight; error?: unknown }>()
+  useEffect(() => {
+    if (!selectedTask) return
+    let current = true
+    api.trainingPreflight(Number(selectedTask), params, Number(reuseRunId) || undefined)
+      .then(data => { if (current) setCheck({ key: queryKey, data }) })
+      .catch(error => { if (current) setCheck(previous => ({ key: queryKey, data: previous?.data, error })) })
+    return () => { current = false }
+    // The key contains every field used by the preflight request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryKey])
+  const preflight = check?.key === queryKey && !check.error ? check.data : undefined
+  const poseSources = check?.data?.task_id === Number(selectedTask) ? check.data.pose_sources ?? [] : []
+  const preflightError = check?.key === queryKey ? check.error : undefined
+  const preflightLoading = Boolean(selectedTask) && check?.key !== queryKey
 
   usePolling(
     async () => {
-      await Promise.all([silentRefresh(), refreshSystem()])
+      await Promise.all([silentRefresh(), refreshSystem(), refreshTasks()])
     },
     5_000,
     Boolean(runs),
   )
 
   const eligible = (tasks ?? []).filter(
-    (item) => item.photo_ok + item.photo_warning > 0 && item.task.status !== 'archived',
+    (item) => item.task.status !== 'archived',
   )
   const queue = system?.training_queue
+  const search = runFilter.trim().toLowerCase()
+  const visibleRuns = (runs ?? []).filter(run =>
+    run.name.toLowerCase().includes(search) || String(run.id) === search.replace(/^#/, ''),
+  )
   // The command template the selected toolchain reads (docs/training-toolchain.md
   // §二): picking 「3dgs」 while only THREEDGS_GSPLAT_COMMAND is set is the
   // mistake this row makes visible.
   const command = queue?.toolchains?.[params.toolchain]
 
   function patch(next: Partial<TrainingParams>) {
+    if (next.toolchain) setToolchainChosen(true)
     setParams((current) => ({ ...current, ...next }))
   }
 
@@ -136,10 +165,13 @@ export default function AdminTraining() {
       }
       await api.createTrainingRun({
         task_id: Number(selectedTask),
+        reuse_run_id: Number(reuseRunId) || undefined,
         name: runName.trim() || undefined,
         params,
       })
       setRunName('')
+      setRunFilter('')
+      setShowSetup(false)
       await Promise.all([reload(true), refreshSystem()])
     } catch (err) {
       setError(err)
@@ -181,26 +213,32 @@ export default function AdminTraining() {
         <div>
           <h1>{t('admin.training.title')}</h1>
           <div className="sub">{t('admin.training.subtitle')}</div>
-          <p className="small muted">
-            {t('admin.training.adminOnly', {
-              path: system?.data_dir
-                ? `${system.data_dir}\\training`
-                : t('admin.training.localPath'),
-            })}
-          </p>
         </div>
-        <button type="button" className="btn btn-ghost" onClick={() => void reload()}>
-          {t('common.refresh')}
-        </button>
+        <div className="row">
+          <button type="button" className="btn btn-ghost" onClick={() => void reload()}>
+            <Icon name="refresh" size={15} /> {t('common.refresh')}
+          </button>
+          <button type="button" className="btn btn-primary" aria-expanded={showSetup}
+            aria-controls="training-setup" onClick={() => setShowSetup(!showSetup)}>
+            <Icon name={showSetup ? 'close' : 'plus'} size={16} />
+            {t(showSetup ? 'admin.training.closeSetup' : 'admin.training.newRun')}
+          </button>
+        </div>
       </div>
 
-      <div className="grid cols-2" style={{ marginBottom: 18 }}>
+      {error ? <ErrorBox error={error} /> : null}
+      {notice ? <p className="small ok-text" role="status">{notice}</p> : null}
+      <div id="training-setup" className="training-setup" hidden={!showSetup}>
         <Card>
           <h3>{t('admin.training.newRun')}</h3>
 
           <label className="field">
             <span>{t('admin.training.scope')}</span>
-            <select value={selectedTask} onChange={(event) => setSelectedTask(event.target.value)}>
+            <select value={selectedTask} onChange={(event) => {
+              setSelectedTask(event.target.value)
+              setReuseRunId('')
+              patch({ use_source_registered: false })
+            }}>
               <option value="">{t('admin.training.selectTask')}…</option>
               {eligible.map((item) => (
                 <option key={item.task.id} value={item.task.id}>
@@ -214,6 +252,25 @@ export default function AdminTraining() {
             {eligible.length === 0 && <span className="hint">{t('admin.training.noEligible')}</span>}
           </label>
 
+          {selectedTask && (
+            <label className="field">
+              <span>{t('admin.training.poseSource')}</span>
+              <select value={reuseRunId} onChange={event => { setReuseRunId(event.target.value); patch({ use_source_registered: false }) }}>
+                <option value="">{t('admin.training.freshPoses')}</option>
+                {poseSources.map(run => <option key={run.id} value={run.id}>#{run.id} · {run.name}</option>)}
+              </select>
+              {reuseRunId && !params.use_source_registered && <span className="hint">{t('admin.training.poseSourceHint')}</span>}
+            </label>
+          )}
+
+          {reuseRunId && (
+            <label className="field">
+              <span><input type="checkbox" checked={params.use_source_registered}
+                onChange={event => patch({ use_source_registered: event.target.checked })} /> {t('admin.training.sourceRegistered')}</span>
+              <span className="hint">{t('admin.training.sourceRegisteredHint')}</span>
+            </label>
+          )}
+
           <label className="field">
             <span>{t('admin.training.name')}</span>
             <input
@@ -224,7 +281,19 @@ export default function AdminTraining() {
             />
           </label>
 
-          <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <label className="field">
+            <span>{lang === 'zh' ? '训练方案' : 'Training recipe'}</span>
+            <select value={params.recipe} onChange={event => patch(event.target.value === 'brush_detail'
+              ? { ...DEFAULT_PARAMS }
+              : { recipe: 'custom', iterations: 30000 })}>
+              <option value="brush_detail">{lang === 'zh' ? '正式方案 · OOOBrush 100k + 原片精调 10k' : 'Production · OOOBrush 100k + original-image refinement 10k'}</option>
+              <option value="custom">{lang === 'zh' ? '自定义单阶段训练' : 'Custom single-stage training'}</option>
+            </select>
+            {formal && <span className="hint">{lang === 'zh'
+              ? '各点位分别训练。全帧参与位姿解算，留出验证视角后训练基础模型，再用原片细节精调。'
+              : 'Each checkpoint trains separately. All frames enter pose estimation. Held-out views are excluded from both fitting stages.'}</span>}
+          </label>
+          {!formal && <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
             <label className="field" style={{ flex: '1 1 140px' }}>
               <span>{t('admin.training.iterations')}</span>
               <input
@@ -241,25 +310,49 @@ export default function AdminTraining() {
               <select
                 value={params.toolchain}
                 onChange={(event) =>
-                  patch({ toolchain: event.target.value as TrainingParams['toolchain'] })
+                  patch({ toolchain: event.target.value as TrainingParams['toolchain'], gsplat_strategy: 'configured' })
                 }
               >
                 <option value="3dgs">{t('admin.training.toolchain3dgs')}</option>
                 <option value="gsplat">{t('admin.training.toolchainGsplat')}</option>
+                <option value="ooobrush">{t('admin.training.toolchainOoobrush')}</option>
               </select>
             </label>
-            <label className="field" style={{ flex: '1 1 140px' }}>
-              <span>{t('admin.training.blockMaxPhotos')}</span>
-              <input
-                type="number"
-                min={20}
-                max={5000}
-                step={20}
-                value={params.block_max_photos}
-                onChange={(event) => patch({ block_max_photos: Number(event.target.value) })}
-              />
+            {params.toolchain === 'gsplat' && chains?.gsplat?.supports_mcmc && (
+              <label className="field" style={{ flex: '1 1 160px' }}>
+                <span>{t('admin.training.densification')}</span>
+                <select value={params.gsplat_strategy}
+                  onChange={event => patch({ gsplat_strategy: event.target.value as TrainingParams['gsplat_strategy'] })}>
+                  <option value="configured">{t('admin.training.configuredStrategy')}</option>
+                  <option value="mcmc">MCMC</option>
+                </select>
+              </label>
+            )}
+            <label className="field" style={{ flex: '1 1 190px' }}>
+              <span>{t('admin.training.sceneGrouping')}</span>
+              <select value={params.joint_task ? 'task' : params.joint_checkpoint ? 'checkpoint' : 'batch'}
+                onChange={event => patch({ joint_task: event.target.value === 'task',
+                  joint_checkpoint: event.target.value === 'checkpoint' })}>
+                <option value="batch">{t('admin.training.batchGrouping')}</option>
+                <option value="checkpoint">{t('admin.training.jointCheckpoint')}</option>
+                <option value="task">{t('admin.training.jointTask')}</option>
+              </select>
+              {params.joint_task && <span className="hint">{t('admin.training.jointTaskHint')}</span>}
             </label>
-          </div>
+            {!params.joint_task && (!params.joint_checkpoint || preflight?.blocks.some(block => block.checkpoint_id === null)) && (
+              <label className="field" style={{ flex: '1 1 140px' }}>
+                <span>{t('admin.training.blockMaxPhotos')}</span>
+                <input
+                  type="number"
+                  min={20}
+                  max={5000}
+                  step={20}
+                  value={params.block_max_photos}
+                  onChange={(event) => patch({ block_max_photos: Number(event.target.value) })}
+                />
+              </label>
+            )}
+          </div>}
 
           <div className="row" style={{ gap: 16, flexWrap: 'wrap', marginTop: 4 }}>
             <label className="checkbox">
@@ -291,6 +384,12 @@ export default function AdminTraining() {
 
           {advanced && (
             <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
+              <label className="field" style={{ flex: '1 1 160px' }}>
+                <span>{t('admin.training.frameLimit')}</span>
+                <input type="number" min={0} step={1} disabled={formal || params.use_source_registered} value={params.use_source_registered ? 0 : params.video_frame_limit}
+                  onChange={event => patch({ video_frame_limit: Number(event.target.value) })} />
+                <span className="hint">{t('admin.training.frameLimitHint')}</span>
+              </label>
               <label className="field" style={{ flex: '1 1 150px' }}>
                 <span>{t('admin.training.matcher')}</span>
                 <select
@@ -323,6 +422,7 @@ export default function AdminTraining() {
                   min={400}
                   max={8000}
                   step={200}
+                  disabled={formal}
                   value={params.train_resize}
                   onChange={(event) => patch({ train_resize: Number(event.target.value) })}
                 />
@@ -356,8 +456,14 @@ export default function AdminTraining() {
           ) : preflight ? (
             <>
               <div className="kv">
+                {preflight.recipe === 'brush_detail' && <>
+                  <dt>{lang === 'zh' ? '每点位训练步数' : 'Steps per checkpoint'}</dt>
+                  <dd>OOOBrush {preflight.base_steps?.toLocaleString()} → gsplat {preflight.refinement_steps?.toLocaleString()}</dd>
+                </>}
                 <dt>{t('admin.training.photos')}</dt>
-                <dd>{t('admin.training.preflightPhotos', { count: preflight.photo_count })}</dd>
+                <dd>{preflight.available_photo_count != null && preflight.available_photo_count > preflight.photo_count
+                  ? t('admin.training.selectedFrames', { count: preflight.photo_count, total: preflight.available_photo_count })
+                  : t('admin.training.preflightPhotos', { count: preflight.photo_count })}</dd>
                 <dt>GPS</dt>
                 <dd>{t('admin.training.preflightGps', { count: preflight.gps_photos })}</dd>
                 <dt>{t('admin.training.preflightBlockCount')}</dt>
@@ -398,14 +504,13 @@ export default function AdminTraining() {
             </>
           ) : null}
 
-          {error ? <ErrorBox error={error} /> : null}
-          {notice ? <p className="small ok-text">{notice}</p> : null}
+          {preflightError ? <ErrorBox error={preflightError} /> : null}
 
           <button
             type="button"
             className="btn btn-primary"
             style={{ marginTop: 10 }}
-            disabled={busy || !selectedTask || !preflight || preflight.blocks.length === 0}
+            disabled={busy || !selectedTask || !preflight || Boolean(preflight.input_blocker) || preflight.blocks.length === 0}
             onClick={() => void start()}
           >
             <Icon name="play" size={15} /> {busy ? t('common.loading') : t('admin.training.start')}
@@ -474,19 +579,33 @@ export default function AdminTraining() {
             </dd>
           </div>
           <div className="divider" />
+          <p className="hint training-path">
+            {t('admin.training.adminOnly', {
+              path: system?.data_dir ? `${system.data_dir}\\training` : t('admin.training.localPath'),
+            })}
+          </p>
           <Link className="btn btn-ghost sm" to="/admin/system">
             {t('admin.nav.system')}
           </Link>
         </Card>
       </div>
 
+      <div className="run-list-head">
+        <h2>{t('admin.training.recentRuns')}</h2>
+        {Boolean(runs?.length) && <label className="run-search">
+          <Icon name="search" size={16} />
+          <input type="search" aria-label={t('admin.training.findRun')} placeholder={t('admin.training.findRun')}
+            value={runFilter} onChange={event => setRunFilter(event.target.value)} />
+        </label>}
+      </div>
+      {runsError ? <ErrorBox error={runsError} onRetry={reload} /> : null}
       {loading && !runs ? (
         <Spinner />
-      ) : (runs?.length ?? 0) === 0 ? (
-        <EmptyState text={t('admin.training.empty')} />
+      ) : visibleRuns.length === 0 ? (
+        runsError && !runs ? null : <EmptyState text={t(search ? 'admin.training.noMatches' : 'admin.training.empty')} />
       ) : (
         <div className="timeline">
-          {runs?.map((run) => (
+          {visibleRuns.map((run) => (
             <RunCard
               key={run.id}
               run={run}
@@ -586,27 +705,26 @@ function RunCard({
         <div className="row">
           <Badge tone={statusTone(run.status)}>{t(`training.status.${run.status}` as never)}</Badge>
           <span className="small muted">
-            {run.stage ? t(`training.stage.${run.stage}` as never) : ''}
+            {run.stage && !['finished', 'failed', 'cancelled', 'queued'].includes(run.stage) ? t(`training.stage.${run.stage}` as never) : ''}
           </span>
         </div>
       </div>
 
-      <div style={{ marginTop: 10 }}>
-        <ProgressBar value={run.progress} height={8} />
-      </div>
-
-      <div className="stage-strip">
-        {PIPELINE_STAGES.map((stage, index) => (
-          <span
-            key={stage}
-            className={`stage-chip${stageIndex === index ? ' active' : ''}${
-              stageIndex > index || run.status === 'succeeded' ? ' done' : ''
-            }`}
-          >
-            {t(`training.stage.${stage}` as never)}
-          </span>
-        ))}
-      </div>
+      {(open || ['queued', 'running'].includes(run.status)) && <div className="run-progress">
+        <ProgressBar value={run.progress} height={5} tone={run.status === 'failed' ? 'bad' : 'brand'} />
+        <div className="stage-strip">
+          {PIPELINE_STAGES.map((stage, index) => (
+            <span
+              key={stage}
+              className={`stage-chip${stageIndex === index ? ' active' : ''}${
+                stageIndex > index || run.status === 'succeeded' ? ' done' : ''
+              }`}
+            >
+              {t(`training.stage.${stage}` as never)}
+            </span>
+          ))}
+        </div>
+      </div>}
 
       <div className="row between" style={{ marginTop: 8 }}>
         <span className="small muted">{run.message ?? ''}</span>
@@ -620,16 +738,16 @@ function RunCard({
         </span>
       </div>
 
-      <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" className="btn btn-ghost sm" onClick={onToggle}>
-          {open ? t('common.close') : t('admin.training.block')}
-        </button>
+      <div className="run-actions">
         {hasPly && (
-          <Link className="btn btn-ghost sm" to={`/admin/training/${run.id}/preview`}>
+          <Link className="btn btn-primary sm" to={`/admin/training/${run.id}/preview`}>
             <Icon name="cube" size={15} /> {t('admin.training.openPreview')}
           </Link>
         )}
-        <button type="button" className="btn btn-ghost sm" onClick={onLog}>
+        <button type="button" className="btn btn-ghost sm" aria-expanded={open} onClick={onToggle}>
+          {open ? t('common.close') : t('admin.training.block')}
+        </button>
+        <button type="button" className="btn btn-ghost sm" aria-expanded={showLog} onClick={onLog}>
           {showLog ? t('admin.training.hideLog') : t('admin.training.log')}
         </button>
         {run.status === 'running' || run.status === 'queued' ? (
@@ -642,8 +760,8 @@ function RunCard({
             <Icon name="trash" size={15} /> {t('common.delete')}
           </button>
         ) : null}
-        {run.output_path && <span className="small muted mono">{run.output_path}</span>}
       </div>
+      {open && run.output_path && <p className="small muted mono training-path">{run.output_path}</p>}
 
       {open && <RunDetail runId={run.id} onRetried={onRetried} />}
       {showLog && <RunLog runId={run.id} />}
@@ -683,69 +801,71 @@ function RunDetail({
 
   return (
     <div className="run-detail">
-      <table className="data-table compact">
-        <thead>
-          <tr>
-            <th>{t('admin.training.block')}</th>
-            <th>{t('admin.training.photos')}</th>
-            <th>{t('admin.training.stage')}</th>
-            <th>{t('table.progress')}</th>
-            <th>{t('admin.training.blockGaussians')}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {data.blocks.map((block) => (
-            <tr key={block.id}>
-              <td>
-                <strong>{block.name}</strong>
-                <div className="small muted mono">{block.key}</div>
-              </td>
-              <td>{block.photo_count}</td>
-              <td>
-                <Badge tone={statusTone(block.status)}>
-                  {t(`training.status.${block.status}` as never)}
-                </Badge>
-                <div className="small muted">
-                  {block.stage ? t(`training.stage.${block.stage}` as never) : ''}
-                </div>
-              </td>
-              <td style={{ minWidth: 110 }}>
-                <ProgressBar value={block.progress} height={6} />
-                <span className="small muted">{Math.round(block.progress)}%</span>
-              </td>
-              <td className="small">
-                {formatGaussians(block.metrics?.gaussians ?? 0)}
-                <div className="small muted">{formatBytes(block.metrics?.size_bytes ?? 0)}</div>
-              </td>
-              <td>
-                <div className="row" style={{ gap: 6 }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost sm"
-                    onClick={() => setBlockLogId(blockLogId === block.id ? null : block.id)}
-                  >
-                    {blockLogId === block.id
-                      ? t('admin.training.hideBlockLog')
-                      : t('admin.training.blockLog')}
-                  </button>
-                  {block.status === 'failed' || block.status === 'skipped' ? (
+      <div className="table-wrap">
+        <table className="data-table compact">
+          <thead>
+            <tr>
+              <th>{t('admin.training.block')}</th>
+              <th>{t('admin.training.photos')}</th>
+              <th>{t('admin.training.stage')}</th>
+              <th>{t('table.progress')}</th>
+              <th>{t('admin.training.blockGaussians')}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {data.blocks.map((block) => (
+              <tr key={block.id}>
+                <td>
+                  <strong>{block.name}</strong>
+                  <div className="small muted mono">{block.key}</div>
+                </td>
+                <td>{block.photo_count}</td>
+                <td>
+                  <Badge tone={statusTone(block.status)}>
+                    {t(`training.status.${block.status}` as never)}
+                  </Badge>
+                  <div className="small muted">
+                    {block.stage ? t(`training.stage.${block.stage}` as never) : ''}
+                  </div>
+                </td>
+                <td style={{ minWidth: 110 }}>
+                  <ProgressBar value={block.progress} height={6} />
+                  <span className="small muted">{Math.round(block.progress)}%</span>
+                </td>
+                <td className="small">
+                  {formatGaussians(block.metrics?.gaussians ?? 0)}
+                  <div className="small muted">{formatBytes(block.metrics?.size_bytes ?? 0)}</div>
+                </td>
+                <td>
+                  <div className="row" style={{ gap: 6 }}>
                     <button
                       type="button"
                       className="btn btn-ghost sm"
-                      onClick={() => void retry(block)}
+                      onClick={() => setBlockLogId(blockLogId === block.id ? null : block.id)}
                     >
-                      <Icon name="retry" size={14} /> {t('admin.training.retryBlock')}
+                      {blockLogId === block.id
+                        ? t('admin.training.hideBlockLog')
+                        : t('admin.training.blockLog')}
                     </button>
-                  ) : null}
-                </div>
-                {block.message && <div className="small muted">{block.message}</div>}
-                {blockLogId === block.id && <BlockLog blockId={block.id} />}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                    {block.status === 'failed' || block.status === 'skipped' ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost sm"
+                        onClick={() => void retry(block)}
+                      >
+                        <Icon name="retry" size={14} /> {t('admin.training.retryBlock')}
+                      </button>
+                    ) : null}
+                  </div>
+                  {block.message && <div className="small muted">{block.message}</div>}
+                  {blockLogId === block.id && <BlockLog blockId={block.id} />}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <h4 style={{ margin: '12px 0 6px' }}>{t('admin.training.artifacts')}</h4>
       {(data.artifacts ?? []).length === 0 ? (
@@ -756,7 +876,7 @@ function RunDetail({
             <li key={artifact.path} className="row between" style={{ gap: 8 }}>
               <span>
                 {artifact.kind === 'ply' ? <Icon name="cube" size={14} /> : <Icon name="file" size={14} />}{' '}
-                {artifact.kind === 'transform'
+                {artifact.review_filename ? t('admin.training.reviewMedia') : artifact.kind === 'transform'
                   ? t('admin.training.artifactTransform')
                   : artifact.kind === 'manifest'
                     ? t('admin.training.artifactManifest')
@@ -769,7 +889,23 @@ function RunDetail({
                   {formatBytes(artifact.size_bytes)}
                   {artifact.gaussians ? ` · ${formatGaussians(artifact.gaussians)}` : ''}
                 </span>
+                {artifact.validation?.status === 'measured' && (
+                  <span className="small"> · {t('admin.training.heldoutViews', {
+                    n: artifact.validation.evaluated, total: artifact.validation.held_out,
+                  })} · PSNR {artifact.validation.psnr_db} dB · P10 {artifact.validation.psnr_p10_db} dB
+                    {artifact.validation.ssim != null && ` · SSIM ${artifact.validation.ssim.toFixed(3)}`}
+                  </span>
+                )}
+                {artifact.validation?.status === 'unavailable' && (
+                  <span className="small warn-text"> · {t('admin.training.validationUnavailable')}</span>
+                )}
               </span>
+              {artifact.review_filename && (
+                <a className="btn btn-ghost sm" href={api.trainingReviewUrl(runId, artifact.review_filename)}
+                  target="_blank" rel="noopener noreferrer">
+                  {t(artifact.kind === 'comparison_video' ? 'admin.training.playMedia' : 'admin.training.viewMedia')}
+                </a>
+              )}
               {artifact.kind === 'ply' && (
                 <Link className="btn btn-ghost sm" to={`/admin/training/${runId}/preview`}>
                   {t('admin.training.openPreview')}
@@ -785,7 +921,10 @@ function RunDetail({
 
 function RunLog({ runId }: { runId: number }) {
   const { t } = useI18n()
-  const { data, error } = useAsync(() => api.trainingLog(runId, 400), [runId])
+  const { data, error, silentRefresh } = useAsync(() => api.trainingLog(runId, 400), [runId])
+  // Keep polling while expanded, including after an empty response or a failed
+  // initial request. A stable callback prevents parent refreshes resetting it.
+  usePolling(silentRefresh, 2_000)
   if (error) return <ErrorBox error={error} />
   if (!data) return <Spinner />
   if (data.lines.length === 0) {
@@ -797,7 +936,7 @@ function RunLog({ runId }: { runId: number }) {
 function BlockLog({ blockId }: { blockId: number }) {
   const { t } = useI18n()
   const { data, error, silentRefresh } = useAsync(() => api.trainingBlockLog(blockId, 300), [blockId])
-  usePolling(() => silentRefresh(), 5_000, Boolean(data))
+  usePolling(silentRefresh, 2_000)
   if (error) return <ErrorBox error={error} />
   if (!data) return <Spinner />
   if (data.lines.length === 0) return <p className="small muted">{t('admin.training.noLog')}</p>

@@ -30,6 +30,9 @@ dev = [
     "pytest>=8.0",
 ]
 
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+
 [tool.uv]
 # This is not a Python package to be installed with pip — it's just an
 # environment for running the scripts under backend/.

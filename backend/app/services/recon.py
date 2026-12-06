@@ -43,6 +43,7 @@ from .. import config, storage
 from ..database import SessionLocal
 from ..models import Checkpoint, Photo, Task, utcnow
 from . import naming
+from .training import input_photo_name
 
 SOLVE_NONE = "none"
 SOLVE_QUEUED = "queued"
@@ -61,6 +62,7 @@ _SKIPPED_STATUSES = ("rejected", "checking")
 STAGES: dict[str, tuple[str, float, float]] = {
     "feature_extractor": ("features", 2.0, 30.0),
     "exhaustive_matcher": ("match", 30.0, 72.0),
+    "sequential_matcher": ("match", 30.0, 72.0),
     "mapper": ("map", 72.0, 100.0),
 }
 
@@ -125,9 +127,9 @@ def estimate_remaining(percent: float, started_at: datetime | None) -> int | Non
 def parse_images(path: Path) -> dict[int, str]:
     """`images.txt` holds two lines per registered image: pose, then 2D points."""
     images: dict[int, str] = {}
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    for index in range(0, len(lines), 2):
-        line = lines[index].strip()
+    lines = iter(path.read_text(encoding="utf-8", errors="replace").splitlines())
+    for line in lines:
+        line = line.strip()
         if not line or line.startswith("#"):
             continue
         parts = line.split()
@@ -139,6 +141,9 @@ def parse_images(path: Path) -> dict[int, str]:
             continue
         # The name may contain spaces, and is the last field.
         images[image_id] = " ".join(parts[9:])
+        # Consume the observations line even when it is empty. Comments do not
+        # count toward the two-line image records.
+        next(lines, None)
     return images
 
 
@@ -193,7 +198,9 @@ def score_report(*, ratio: float, components: list[dict], mean_error: float) -> 
         "max_points": 50,
     })
 
-    if len(components) <= 1:
+    if not components:
+        connectivity_score, level = 0.0, "bad"
+    elif len(components) == 1:
         connectivity_score, level = 30.0, "good"
     else:
         total = max(sum(component["images"] for component in components), 1)
@@ -252,30 +259,31 @@ def build_suggestions(report: dict, *, shot_count: int | None = None) -> list[di
         more = f" 等 {len(unregistered)} 张" if len(unregistered) > 6 else ""
         advice.append({
             "level": "bad" if ratio < 0.7 else "warn",
-            "text": f"{len(unregistered)} 张照片没有定位成功（{shown}{more}）。"
-                    "通常是相邻照片重叠不够或该处太模糊，建议对着这些位置补拍几个相邻角度",
+            "text": f"{len(unregistered)} 张照片没有加入主模型（{shown}{more}）。"
+                    "其中可能有照片已定位在其他独立模型中；建议检查这些视角与主模型之间的重叠，"
+                    "必要时补拍连续的过渡视角",
         })
 
     if len(components) > 1:
         sizes = "、".join(str(component["images"]) for component in components[:5])
         advice.append({
             "level": "bad",
-            "text": f"照片被解算成 {len(components)} 组互不相连的块（各组张数 {sizes}）。"
-                    "相邻两个空间之间缺少过渡照片——常见于门口、走廊两端、转角；"
-                    "建议在两块之间补 3~5 张连续拍摄的过渡照片",
+            "text": f"照片被解算成 {len(components)} 个独立模型（各模型张数 {sizes}），尚未合成整体。"
+                    "不同视角之间可能缺少稳定的匹配；建议检查模型之间的过渡区域，"
+                    "必要时补拍连续、有充分重叠的照片",
         })
 
     if mean_error > 3.0:
         advice.append({
             "level": "bad",
             "text": f"平均重投影误差 {mean_error:.2f} 像素，明显偏高。"
-                    "多半是照片糊、或同一房间混用了不同手机；建议同一房间用同一台手机重新拍一遍",
+                    "请检查画面是否模糊、同一段内是否切换了镜头，以及不同视频是否拍到足够的共同细节",
         })
     elif mean_error > 1.5:
         advice.append({
             "level": "warn",
             "text": f"平均重投影误差 {mean_error:.2f} 像素偏高（低于 1 像素最好），"
-                    "注意放慢移动速度、避免行走中拍摄",
+                    "拍摄时请放慢脚步，尤其在转角处保持手机平稳",
         })
 
     worst = report.get("worst_images") or []
@@ -311,14 +319,14 @@ def _verdict(*, ratio: float, components: list[dict], points3d: int, score: int)
 
 # ------------------------------------------------------------------ solving
 
-def _prepare_images(photos: list[Photo], target_dir: Path) -> tuple[int, list[str]]:
+def _prepare_images(photos: list[Photo], target_dir: Path) -> tuple[dict[str, str], list[str]]:
     """Hard-link the readable photos into `target_dir`, transcoding the rest.
 
-    Returns (number prepared, skipped file names). HEIC and friends have to become
-    JPEG — COLMAP cannot read them at all.
+    Use the training camera groups, and keep COLMAP's relative image names so
+    the review report can point back to the original frame.
     """
     target_dir.mkdir(parents=True, exist_ok=True)
-    prepared = 0
+    prepared = {}
     skipped: list[str] = []
     for index, photo in enumerate(photos, start=1):
         try:
@@ -329,40 +337,48 @@ def _prepare_images(photos: list[Photo], target_dir: Path) -> tuple[int, list[st
         if not source.exists():
             skipped.append(photo.original_filename)
             continue
+        name = input_photo_name(photo, index)
+        target = target_dir / name
+        target.parent.mkdir(parents=True, exist_ok=True)
         if source.suffix.lower() in (".jpg", ".jpeg"):
-            target = target_dir / f"{index:05d}.jpg"
             try:
                 os.link(source, target)
-                prepared += 1
+                prepared[name] = photo.original_filename
                 continue
             except OSError:
                 # Different volume, or no hard-link support: fall through to a copy.
                 try:
                     shutil.copyfile(source, target)
-                    prepared += 1
+                    prepared[name] = photo.original_filename
                     continue
                 except OSError:
                     skipped.append(photo.original_filename)
                     continue
-        target = target_dir / f"{index:05d}.jpg"
         try:
             from PIL import Image
 
             with Image.open(source) as image:
                 image.convert("RGB").save(target, "JPEG", quality=95)
-            prepared += 1
+            prepared[name] = photo.original_filename
         except Exception:
             skipped.append(photo.original_filename)
     return prepared, skipped
 
 
-def _commands(work: Path) -> list[list[str]]:
+def _commands(work: Path, image_count: int) -> list[list[str]]:
     colmap = config.COLMAP_BIN
     database = work / "database.db"
     images = work / "images"
     sparse = work / "sparse"
     resize = str(config.RECON_MAX_IMAGE_SIZE or config.TRAINING_DEFAULTS["image_resize"])
     gpu = _gpu_flag()
+    # A full-length video can yield thousands of frames. Match adjacent frames
+    # in recording order, plus visual loop closures between passes and phones.
+    matcher = "exhaustive_matcher" if image_count <= 300 else "sequential_matcher"
+    match = [colmap, matcher, "--database_path", str(database), "--SiftMatching.use_gpu", gpu]
+    if matcher == "sequential_matcher" and config.VOCAB_TREE and Path(config.VOCAB_TREE).is_file():
+        match.extend(["--SequentialMatching.loop_detection", "1",
+                      "--SequentialMatching.vocab_tree_path", config.VOCAB_TREE])
     return [
         [colmap, "feature_extractor",
          "--database_path", str(database),
@@ -370,12 +386,7 @@ def _commands(work: Path) -> list[list[str]]:
          "--ImageReader.single_camera_per_folder", "1",
          "--SiftExtraction.max_image_size", resize,
          "--SiftExtraction.use_gpu", gpu],
-        # A room is tens to a couple of hundred photos: exhaustive matching is
-        # affordable here and finds the pairs sequential matching misses (e.g.
-        # shooting the same wall from both ends).
-        [colmap, "exhaustive_matcher",
-         "--database_path", str(database),
-         "--SiftMatching.use_gpu", gpu],
+        match,
         [colmap, "mapper",
          "--database_path", str(database),
          "--image_path", str(images),
@@ -404,7 +415,7 @@ def _run_stage(
 
     creationflags = 0
     if os.name == "nt":
-        creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     proc = subprocess.Popen(
         command,
         stdout=subprocess.PIPE,
@@ -459,7 +470,7 @@ def _run_stage(
     return proc.returncode
 
 
-def _read_models(sparse: Path) -> list[dict]:
+def _read_models(sparse: Path, *, log: list[str] | None = None) -> list[dict]:
     """Every model COLMAP produced is a connected block of photos."""
     models: list[dict] = []
     if not sparse.exists():
@@ -467,10 +478,23 @@ def _read_models(sparse: Path) -> list[dict]:
     for folder in sorted(path for path in sparse.iterdir() if path.is_dir()):
         images_file = folder / "images.txt"
         points_file = folder / "points3D.txt"
+        # The mapper writes binary models by default; export each component
+        # before reading the text statistics (as the training pipeline does).
+        if (folder / "images.bin").exists():
+            code = _run_stage(
+                [config.COLMAP_BIN, "model_converter", "--input_path", str(folder),
+                 "--output_path", str(folder), "--output_type", "TXT"],
+                log if log is not None else [], total_images=0,
+                on_progress=lambda *_: None,
+            )
+            if code != 0:
+                raise RuntimeError(f"COLMAP model_converter 失败（退出码 {code}）")
         if not images_file.exists():
-            continue
+            raise RuntimeError(f"重建模型缺少 images.txt：{folder}")
+        if not points_file.exists():
+            raise RuntimeError(f"重建模型缺少 points3D.txt：{folder}")
         registered = parse_images(images_file)
-        points3d, means, observations = parse_points3d(points_file) if points_file.exists() else (0, {}, {})
+        points3d, means, observations = parse_points3d(points_file)
         errors = [means[image_id] for image_id in registered if image_id in means]
         mean_error = sum(errors) / len(errors) if errors else 0.0
         models.append({
@@ -560,18 +584,18 @@ def solve_now(db: OrmSession, checkpoint: Checkpoint, *, on_progress=None) -> di
             "mean_error_px": 0.0,
             "median_error_px": 0.0,
             "worst_images": [],
-            "unregistered_images": image_names,
+            "unregistered_images": [],
             "skipped_images": [],
             "elapsed_s": round(time.time() - started, 2),
             "log_tail": [f"照片不足（{len(photos)} < {config.RECON_MIN_PHOTOS}），没有调用 COLMAP"],
             "note": f"只有 {len(photos)} 张可解算的照片，少于 {config.RECON_MIN_PHOTOS} 张不做试解算",
             "work_dir": str(work),
         }
-        report["score"] = 1
+        report["score"] = None
         report["checks"] = []
-        report["can_reconstruct"] = False
-        report["verdict"] = "failed"
-        report["suggestions"] = build_suggestions(report, shot_count=checkpoint.shot_count)
+        report["can_reconstruct"] = None
+        report["verdict"] = "error"
+        report["suggestions"] = [{"level": "warn", "text": report["note"]}]
         return report
 
     if mock_mode():
@@ -582,28 +606,34 @@ def solve_now(db: OrmSession, checkpoint: Checkpoint, *, on_progress=None) -> di
         return report
 
     # Start from a clean directory, but never wipe the *other* checkpoints' results.
-    shutil.rmtree(work, ignore_errors=True)
     log: list[str] = []
     try:
+        # Only this checkpoint's scratch directory may be removed.
+        root = config.RECON_DIR.resolve()
+        resolved_work = work.resolve()
+        if resolved_work == root or not resolved_work.is_relative_to(root):
+            raise RuntimeError(f"试解算目录不在预期的工作目录内：{work}")
+        if work.exists():
+            shutil.rmtree(work)
         report_progress(1.0, "prepare")
-        prepared, skipped = _prepare_images(photos, work / "images")
+        prepared_names, skipped = _prepare_images(photos, work / "images")
+        prepared = len(prepared_names)
         if prepared < config.RECON_MIN_PHOTOS:
             raise RuntimeError(f"只有 {prepared} 张照片能交给 COLMAP（跳过了 {len(skipped)} 张）")
-        for command in _commands(work):
+        (work / "sparse").mkdir(parents=True, exist_ok=True)
+        for command in _commands(work, prepared):
             code = _run_stage(command, log, total_images=prepared, on_progress=report_progress)
-            # feature_extractor and matcher return non-zero on partial failures
-            # that still leave a usable database; only the mapper is decisive.
-            if code != 0 and command[1] == "mapper":
+            if code != 0:
                 raise RuntimeError(f"COLMAP {command[1]} 失败（退出码 {code}）")
-        models = _read_models(work / "sparse")
-        if not models:
-            raise RuntimeError("COLMAP 没有产出任何重建模型（照片之间没找到足够的共同特征）")
+        models = _read_models(work / "sparse", log=log)
 
         models.sort(key=lambda model: model["images"], reverse=True)
-        best = models[0]
+        best = models[0] if models else {
+            "images": 0, "names": [], "errors": {}, "points3d": 0, "mean_error_px": 0.0,
+        }
         all_errors = sorted(best["errors"].items(), key=lambda item: item[1], reverse=True)
         registered_names = set(best["names"])
-        unregistered = [name for name in image_names if name not in registered_names]
+        unregistered = [original for name, original in prepared_names.items() if name not in registered_names]
         errors = [error for _, error in all_errors]
         report = {
             "generated_at": utcnow().isoformat() + "Z",
@@ -617,8 +647,9 @@ def solve_now(db: OrmSession, checkpoint: Checkpoint, *, on_progress=None) -> di
             "points3d": best["points3d"],
             "mean_error_px": best["mean_error_px"],
             "median_error_px": round(errors[len(errors) // 2], 3) if errors else 0.0,
-            "worst_images": [{"name": name, "error": round(error, 2)} for name, error in all_errors[:8]],
-            "unregistered_images": unregistered[:40],
+            "worst_images": [{"name": prepared_names.get(name, name), "error": round(error, 2)}
+                             for name, error in all_errors[:8]],
+            "unregistered_images": unregistered,
             "skipped_images": skipped[:20],
             "elapsed_s": round(time.time() - started, 2),
             "log_tail": log[-20:],
@@ -653,22 +684,22 @@ def _failure_report(image_names: list[str], started: float, log: list[str], work
         "mean_error_px": 0.0,
         "median_error_px": 0.0,
         "worst_images": [],
-        "unregistered_images": image_names[:40],
+        "unregistered_images": [],
         "skipped_images": [],
         "elapsed_s": round(time.time() - started, 2),
         "log_tail": log[-20:],
-        "note": "试解算未能完成",
+        "note": log[-1] if log else "试解算未能完成",
         # The directory is kept on purpose: "why did it fail" gets asked later.
         "work_dir": str(work),
     }
-    report["score"] = 1
+    report["score"] = None
     report["checks"] = []
-    report["can_reconstruct"] = False
-    report["verdict"] = "failed"
+    report["can_reconstruct"] = None
+    report["verdict"] = "error"
     report["suggestions"] = [{
         "level": "bad",
-        "text": "试解算没有跑出结果：照片之间没能建立足够的共同特征。"
-                "请先确认这一组照片确实覆盖了同一个连通空间，并补拍重叠不足的地方后重试",
+        "text": "试解算运行出错，尚未得到有效评分。请检查运行日志，修复后重试；"
+                "本次错误不能用于判断照片质量或是否需要补拍。",
     }]
     return report
 
@@ -681,6 +712,7 @@ class SolveQueue:
 
     def __init__(self) -> None:
         self._queue: list[int] = []
+        self._busy = False
         self._lock = threading.RLock()
         self._wake = threading.Condition(self._lock)
         self._thread: threading.Thread | None = None
@@ -715,13 +747,9 @@ class SolveQueue:
             return len(self._queue)
 
     def drain(self, timeout: float = 60.0) -> bool:
-        """Wait until the queue is empty (tests and the shutdown path)."""
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            if self.pending == 0:
-                return True
-            time.sleep(0.05)
-        return self.pending == 0
+        """Wait for queued solves and the worker's final database write."""
+        with self._wake:
+            return self._wake.wait_for(lambda: not self._queue and not self._busy, timeout)
 
     def running_ids(self) -> list[int]:
         """Which checkpoints are being solved right now (训练前的资源提示用)."""
@@ -754,10 +782,15 @@ class SolveQueue:
                 if self._stop.is_set():
                     return
                 checkpoint_id = self._queue.pop(0)
+                self._busy = True
             try:
                 self._run_one(checkpoint_id)
             except Exception:  # noqa: BLE001 - a bad checkpoint must not kill the worker
                 continue
+            finally:
+                with self._wake:
+                    self._busy = False
+                    self._wake.notify_all()
 
     def _run_one(self, checkpoint_id: int) -> None:
         with SessionLocal() as db:
@@ -794,11 +827,12 @@ class SolveQueue:
             if checkpoint is None:
                 return
             checkpoint.solve_report = report
-            checkpoint.solve_status = SOLVE_DONE if report.get("verdict") else SOLVE_FAILED
-            checkpoint.solve_error = None if report.get("verdict") else report.get("note")
+            completed = report.get("score") is not None and report.get("verdict") != "error"
+            checkpoint.solve_status = SOLVE_DONE if completed else SOLVE_FAILED
+            checkpoint.solve_error = None if completed else report.get("note")
             checkpoint.solve_finished_at = utcnow()
             checkpoint.solve_progress = 100
-            checkpoint.solve_stage = "done" if report.get("verdict") else "failed"
+            checkpoint.solve_stage = "done" if completed else "failed"
             checkpoint.solve_eta_s = None
             db.commit()
 

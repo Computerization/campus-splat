@@ -13,18 +13,19 @@ and the unreadable-file path.
 
 from __future__ import annotations
 
-import json
+import sqlite3
 import time
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from app import config
 from app.database import SessionLocal
 from app.models import Photo
 from app.services.quality_jobs import CHECKING_STATUS, queue
 
-from .conftest import jpeg_bytes, make_textured_image, register_volunteer, submit_photos
+from .conftest import jpeg_bytes, make_textured_image, register_volunteer, seed_legacy_files, submit_photos
 
 
 @pytest.fixture
@@ -49,17 +50,6 @@ def _task_with_checkpoint(client, admin_headers, *, name: str, shot_count: int =
     return task, checkpoint, register_volunteer(client)
 
 
-def _submit_raw(client, task_id: int, headers, checkpoint_id: int, files: list):
-    """Submit a batch directly, so the failure cases can be asserted."""
-    manifest = [{"checkpoint_id": checkpoint_id} for _ in files]
-    return client.post(
-        f"/api/volunteer/tasks/{task_id}/submit",
-        data={"manifest": json.dumps(manifest)},
-        files=files,
-        headers=headers,
-    )
-
-
 def _progress(client, admin_headers, task_id: int, checkpoint_id: int) -> dict:
     """How the checkpoint looks to the admin console (which always sees it)."""
     detail = client.get(f"/api/admin/tasks/{task_id}", headers=admin_headers).json()
@@ -71,6 +61,31 @@ def _verdicts(client, headers, photo_ids) -> dict[int, dict]:
         f"/api/volunteer/photos?ids={','.join(map(str, photo_ids))}", headers=headers
     ).json()
     return {row["photo_id"]: row for row in rows}
+
+
+def test_sqlite_writer_contention_retries_the_quality_check(client, admin_headers, async_quality, monkeypatch):
+    task, cp, headers = _task_with_checkpoint(client, admin_headers, name="质检写入重试")
+    check = queue._check
+    attempts = []
+
+    def busy_once(photo_id):
+        attempts.append(photo_id)
+        if len(attempts) == 1:
+            error = sqlite3.OperationalError("database is locked")
+            error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+            raise OperationalError("UPDATE photos", {}, error)
+        check(photo_id)
+
+    # Start the worker before the upload, as the deployed app does.
+    queue.start()
+    # Startup can recover pending photos from earlier tests in this database.
+    assert queue.drain(timeout=60)
+    monkeypatch.setattr(queue, "_check", busy_once)
+    result = submit_photos(client, task["id"], headers, per_checkpoint={cp["id"]: 1})
+    photo_id = result["results"][0]["photo_id"]
+    assert queue.drain(timeout=60)
+    assert attempts == [photo_id, photo_id]
+    assert _verdicts(client, headers, [photo_id])[photo_id]["score"] is not None
 
 
 def test_a_submission_returns_before_the_checks_finish(client, admin_headers, async_quality):
@@ -139,15 +154,8 @@ def test_an_unreadable_file_is_refused_by_the_submission(client, admin_headers, 
     )
     client.post(f"/api/volunteer/tasks/{task['id']}/claim", headers=headers)
 
-    response = _submit_raw(
-        client,
-        task["id"],
-        headers,
-        checkpoint["id"],
-        [("files", ("broken.jpg", b"\xff\xd8\xff\xe0not really a jpeg", "image/jpeg"))],
-    )
-    assert response.status_code == 400
-    assert "无法解析" in response.json()["detail"]
+    with pytest.raises(ValueError, match="无法解析"):
+        seed_legacy_files(headers, checkpoint["id"], [("broken.jpg", b"invalid", "image/jpeg")])
 
     with SessionLocal() as db:
         assert db.execute(select(Photo).where(Photo.task_id == task["id"])).scalars().all() == []
@@ -161,20 +169,11 @@ def test_byte_identical_content_is_refused_by_the_submission(client, admin_heade
     payload = jpeg_bytes(make_textured_image(2000, 1500, seed=99), quality=80)
 
     client.post(f"/api/volunteer/tasks/{task['id']}/claim", headers=headers)
-    first = _submit_raw(
-        client, task["id"], headers, checkpoint["id"], [("files", ("a.jpg", payload, "image/jpeg"))]
-    )
-    assert first.status_code == 200, first.text
-    assert first.json()["results"][0]["status"] == CHECKING_STATUS
-
-    # A second volunteer submits the identical bytes
+    first = seed_legacy_files(headers, checkpoint["id"], [("a.jpg", payload, "image/jpeg")])
+    assert first[0]["status"] == CHECKING_STATUS
     other = register_volunteer(client)
-    client.post(f"/api/volunteer/tasks/{task['id']}/claim", headers=other)
-    again = _submit_raw(
-        client, task["id"], other, checkpoint["id"], [("files", ("b.jpg", payload, "image/jpeg"))]
-    )
-    assert again.status_code == 400
-    assert "已经上传过" in again.json()["detail"]
+    with pytest.raises(ValueError, match="已经上传过"):
+        seed_legacy_files(other, checkpoint["id"], [("b.jpg", payload, "image/jpeg")])
 
 
 def test_a_restart_requeues_photos_left_in_checking(client, admin_headers, async_quality):
@@ -284,3 +283,39 @@ def test_still_checking_photos_are_visible_and_excluded_from_training(
     )
     assert after["photo_checking"] == 0
     assert after["photo_ok"] + after["photo_warning"] == 2
+
+
+@pytest.mark.parametrize("order,expected", [
+    ((0, 1, 2), (None, 0, None)),
+    ((1, 2, 0), (None, None, 1)),
+])
+def test_dhash_representatives_survive_chains_and_retries(client, admin_headers, monkeypatch, order, expected):
+    from app.quality.pipeline import AnalyzeResult
+    from app.services import quality_jobs
+
+    task, cp, headers = _task_with_checkpoint(client, admin_headers, name="dHash representatives", shot_count=3)
+
+    body = submit_photos(client, task["id"], headers, per_checkpoint={cp["id"]: 3}, size=(320, 240))
+    ids = [row["photo_id"] for row in body["results"]]
+    # A~B and B~C have distance four, whereas A and C differ by eight bits.
+    hashes = ("0000000000000000", "000000000000000f", "00000000000000ff")
+    with SessionLocal() as db:
+        photos = [db.get(Photo, i) for i in ids]
+        for p in photos:
+            p.uploaded_at = photos[0].uploaded_at
+            p.status = CHECKING_STATUS
+            p.dhash = p.duplicate_of = None
+        db.commit()
+        by_path = {quality_jobs.storage.resolve(p.stored_path): h for p, h in zip(photos, hashes)}
+        monkeypatch.setattr(quality_jobs, "analyze_image", lambda path, **kw: AnalyzeResult(
+            width=320, height=240, metrics={}, exif={}, dhash=by_path[path]))
+        for i in order:
+            quality_jobs.run_check(db, photos[i])
+        want = [None if i is None else ids[i] for i in expected]
+        assert [p.duplicate_of for p in photos] == want
+        # This also covers a requeued B that was already chosen by C while
+        # A's earlier check was still pending.
+        photos[1].status = CHECKING_STATUS
+        db.commit()
+        quality_jobs.run_check(db, photos[1])
+        assert [p.duplicate_of for p in photos] == want

@@ -7,6 +7,7 @@ reference file, and the mock point cloud the preview relies on.
 
 from __future__ import annotations
 
+import json
 import math
 
 import numpy as np
@@ -98,11 +99,55 @@ def test_colmap_subset_keeps_one_room_and_renumbers(tmp_path):
     assert points[0].split()[-2] == "1"  # track still points at a valid image id
 
 
+def test_colmap_subset_remaps_observations_and_preserves_track_indices(tmp_path):
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "cameras.txt").write_text("9 PINHOLE 100 100 80 80 50 50\n")
+    (model / "images.txt").write_text(
+        "20 1 0 0 0 0 0 0 9 room/a.jpg\n"
+        "10 20 1000 30 40 -1 50 60 9000 70 80 9999\n"
+        "30 1 0 0 0 1 0 0 9 corridor/b.jpg\n"
+        "11 21 1000 31 41 7000\n"
+        "40 1 0 0 0 2 0 0 9 room/empty.jpg\n\n"
+    )
+    (model / "points3D.txt").write_text(
+        "1000 0 0 5 100 100 100 0.2 20 0 30 0\n"
+        "7000 1 0 5 100 100 100 0.2 30 1\n"
+        "9000 2 0 5 100 100 100 0.2 20 2\n"
+    )
+    out = tmp_path / "subset"
+    info = splat.write_colmap_subset_model(model, out, ["a.jpg", "empty.jpg"])
+    assert info == {"images": 2, "cameras": 1, "points": 2}
+    images = [line for line in (out / "images.txt").read_text().splitlines() if not line.startswith("#")]
+    observations = images[1].split()
+    assert observations == ["10", "20", "1", "30", "40", "-1", "50", "60", "2", "70", "80", "-1"]
+    assert images[3] == ""  # Images with no observations retain their second line.
+    points = [line.split() for line in (out / "points3D.txt").read_text().splitlines() if not line.startswith("#")]
+    assert [point[0] for point in points] == ["1", "2"]
+    for point in points:
+        assert point[8] == "1"
+        point_index = int(point[9])
+        assert observations[3 * point_index + 2] == point[0]
+    assert points[1][9] == "2"  # Do not compact unmatched 2D observations.
+
+
 def test_colmap_subset_fails_when_the_room_is_missing(tmp_path):
     model = tmp_path / "model"
     splat.write_mock_colmap_model(model, [("room_a/0001.jpg", (0, 0, 0))])
     with pytest.raises(ValueError, match="连接键"):
         splat.write_colmap_subset_model(model, tmp_path / "block", ["missing.jpg"])
+
+
+def test_colmap_subset_keeps_camera_directory_in_image_identity(tmp_path):
+    model = tmp_path / "model"
+    splat.write_mock_colmap_model(model, [("phone1/frame.jpg", (0, 0, 0)),
+                                          ("phone2/frame.jpg", (2, 0, 0))])
+    out = tmp_path / "block"
+    result = splat.write_colmap_subset_model(model, out, ["phone2/frame.jpg"])
+    assert result["images"] == 1
+    assert splat.camera_centers(out, full_names=True) == {"phone2/frame.jpg": [2., 0., 0.]}
+    with pytest.raises(ValueError, match="多个相机目录"):
+        splat.write_colmap_subset_model(model, out, ["frame.jpg"])
 
 
 def test_camera_centers_round_trip(tmp_path):
@@ -111,6 +156,46 @@ def test_camera_centers_round_trip(tmp_path):
     centers = splat.camera_centers(model)
     assert centers["a.jpg"] == pytest.approx([1.0, 2.0, 3.0])
     assert centers["b.jpg"] == pytest.approx([-4.0, 0.5, 2.0])
+
+
+def test_opening_camera_uses_an_observed_colmap_view_and_verified_override(tmp_path):
+    model = tmp_path / "sparse"
+    model.mkdir()
+    (model / "cameras.txt").write_text("1 PINHOLE 640 480 500 500 320 240\n")
+    (model / "images.txt").write_text(
+        "1 1 0 0 0 1 2 3 1 empty.jpg\n\n"
+        "2 1 0 0 0 1 2 3 1 room/desk.jpg\n10 20 1 30 40 -1\n"
+    )
+    pose = splat.preview_camera(model)
+    assert pose == {"image": "room/desk.jpg", "position": [-1, -2, -3],
+                    "target": [-1, -2, -2], "up": [0, -1, 0], "navigation_up": [0, -1, 0],
+                    "horizontal_fov_deg": pytest.approx(math.degrees(2 * math.atan(320 / 500))),
+                    "vertical_fov_deg": pytest.approx(math.degrees(2 * math.atan(240 / 500)))}
+    selected = dict(pose, target=[1, 2, 3])
+    file = tmp_path / "preview_camera.json"
+    legacy = {k: v for k, v in selected.items() if k != "navigation_up"}
+    file.write_text(json.dumps(legacy))
+    assert splat.preview_camera(model) == selected
+    assert json.loads(file.read_text()) == legacy
+    file.write_text(json.dumps(dict(selected, up=[None, 1, 0])))
+    assert splat.preview_camera(model) == pose
+    (model / "images.txt").write_text("1 1 0 0 0 0 0 0 1 empty.jpg\n\n")
+    assert splat.preview_camera(model) is None
+
+
+def test_navigation_up_handles_sloping_views_and_rolled_outliers():
+    rotations = []
+    for heading in np.linspace(0, 2 * math.pi, 32, endpoint=False):
+        right = np.array([math.cos(heading), math.sin(heading), 0.])
+        down = np.array([-0.6 * math.sin(heading), 0.6 * math.cos(heading), -0.8])
+        rotations.append([right, down, np.cross(right, down)])
+    rotations.extend([np.eye(3)[[2, 0, 1]]] * 7)
+    assert splat._navigation_up(np.array(rotations), -rotations[0][1]) == pytest.approx([0, 0, 1])
+
+
+def test_navigation_up_parallel_right_axes_uses_image_up():
+    rotations = np.repeat(np.eye(3)[None], 4, axis=0)
+    assert splat._navigation_up(rotations, -rotations[0, 1]) == pytest.approx([0, -1, 0])
 
 
 def test_gps_file_skips_photos_without_a_fix(tmp_path):

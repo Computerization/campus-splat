@@ -7,7 +7,7 @@ only what cannot be deferred:
       -> reject byte-identical files (sha256 is unique per task)
       -> store the photo row with status "checking"
       -> hand the photo to the background quality worker
-      -> reply immediately, so the next batch of 20 can start right away
+      -> reply immediately, so the next batch can start right away
 
 The heuristic check itself (decode, metrics, thumbnail, near-duplicate scan)
 lives in services/quality_jobs.py and writes the verdict back onto the row; the
@@ -26,13 +26,21 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session as OrmSession
 
 from .. import config, storage
-from ..models import AuthSession, Checkpoint, Photo, Task
+from ..models import AuthSession, Checkpoint, CheckpointUploadMode, Photo, Task
 from ..quality.pipeline import LEVEL_WARN, Issue
 from ..schemas import UploadResultOut
 from . import naming
 from .quality_jobs import CHECKING_STATUS, queue, result_from_photo, run_check
 
 UNASSIGNED_FOLDER = "Unassigned"
+
+
+def check_upload_mode(db: OrmSession, checkpoint_id: int, volunteer_id: int, kind: str):
+    mode = db.get(CheckpointUploadMode, (checkpoint_id, volunteer_id))
+    if mode is not None and mode.kind != kind:
+        label = "照片" if mode.kind == "photo" else "视频"
+        raise HTTPException(409, f"你在这个点位首次上传的是{label}，后续只能上传{label}")
+    return mode
 
 
 def photo_folder(task: Task, checkpoint: Checkpoint | None) -> str:
@@ -82,8 +90,12 @@ def ingest_upload(
     upload: UploadFile,
     assignment_id: int | None = None,
     commit: bool = True,
+    kind: str = "photo",
 ) -> UploadResultOut:
     filename = (upload.filename or "unnamed").strip() or "unnamed"
+    volunteer_id = session.volunteer_id if session else None
+    if checkpoint is not None and volunteer_id is not None:
+        mode = check_upload_mode(db, checkpoint.id, volunteer_id, kind)
 
     # 1. write to disk under a name a human can read:
     #    uploads/<task>/<checkpoint>/0001_ZhangSan.jpg
@@ -149,8 +161,14 @@ def ingest_upload(
         size_bytes=saved.size_bytes,
         status=CHECKING_STATUS,
     )
+    if checkpoint is not None and volunteer_id is not None and mode is None:
+        db.add(CheckpointUploadMode(checkpoint_id=checkpoint.id, volunteer_id=volunteer_id, kind=kind))
     db.add(photo)
-    db.flush()  # the caller may need photo.id before the transaction commits
+    try:
+        db.flush()  # records the upload mode and its first photo together
+    except Exception:
+        storage.delete_file(saved.rel_path)
+        raise
     if commit:
         db.commit()
         db.refresh(photo)

@@ -20,7 +20,6 @@ from app.database import SessionLocal
 from app.models import Task, TrainingRun
 
 from .conftest import jpeg_bytes, make_textured_image
-from .test_api import _upload
 from .test_training_pipeline import _create_task_with_photos, _wait_for_run
 
 

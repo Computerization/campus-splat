@@ -385,6 +385,155 @@ def _prepare_dense(pipeline: rt.Pipeline, block: dict) -> Path:
     return dense
 
 
+def test_reuse_selected_pose_variant(tmp_path):
+    pipeline = _pipeline(tmp_path, {"reuse_pose_variant_count": 1})
+    pipeline.photos[0]["id"] = 81
+    pipeline.reuse_dir = tmp_path / "previous" / "output"
+    entry = [("000002.jpg", (1., 2., 3.))]
+    rt.splat.write_mock_colmap_model(pipeline.reuse_dir / "sparse_txt", entry)
+    old_plan = {"photos": [{"id": 79, "file": "000000.jpg"}, {"id": 81, "file": "000002.jpg"}]}
+    (pipeline.reuse_dir.parent / "plan.json").write_text(json.dumps(old_plan), encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="位姿版本"):
+        pipeline._reuse_model()
+    variant = pipeline.reuse_dir / "pose_variants" / "1"
+    rt.splat.write_mock_colmap_model(variant, [("other.jpg", (0., 0., 0.))])
+    with pytest.raises(ValueError, match="训练输入"):
+        pipeline._reuse_model()
+    rt.splat.write_mock_colmap_model(variant, entry)
+    assert pipeline._reuse_model()
+    assert rt.splat.camera_centers(pipeline.model_dir) == {"000000.jpg": [1., 2., 3.]}
+
+
+def test_sfm_exports_into_an_existing_directory(tmp_path, monkeypatch):
+    pipeline = _pipeline(tmp_path, {"matcher": "exhaustive"})
+    monkeypatch.setenv("THREEDGS_COLMAP_BIN", sys.executable)
+    commands = []
+
+    def colmap(command, **kwargs):
+        commands.append(command[1])
+        if command[1] == "mapper":
+            model = Path(command[command.index("--output_path") + 1]) / "0"
+            model.mkdir()
+            (model / "images.bin").write_bytes(b"model")
+        elif command[1] == "model_converter":
+            target = Path(command[command.index("--output_path") + 1])
+            # Matches the real COLMAP precondition that terminated run #1.
+            assert target.is_dir()
+            (target / "images.txt").write_text("# converted model\n", encoding="utf-8")
+
+    monkeypatch.setattr(pipeline, "_run_tool", colmap)
+    pipeline._sfm()
+    assert commands[-1] == "model_converter"
+    assert (pipeline.model_dir / "images.txt").exists()
+
+
+def test_disconnected_models_prefer_registered_cameras_over_file_size(tmp_path, monkeypatch):
+    pipeline = _pipeline(tmp_path, {"matcher": "exhaustive"})
+    monkeypatch.setenv("THREEDGS_COLMAP_BIN", sys.executable)
+    def colmap(command, **kwargs):
+        if command[1] == "mapper":
+            root = Path(command[command.index("--output_path") + 1])
+            for name, count, payload in (("0", 411, 100), ("1", 514, 10)):
+                model = root / name
+                model.mkdir()
+                (model / "images.bin").write_bytes(count.to_bytes(8, "little") + bytes(payload))
+        elif command[1] == "model_converter":
+            assert Path(command[command.index("--input_path") + 1]).name == "1"
+    monkeypatch.setattr(pipeline, "_run_tool", colmap)
+    pipeline._sfm()
+
+
+def test_joint_training_requires_supported_geometry_before_undistortion(tmp_path, monkeypatch):
+    pipeline = _pipeline(tmp_path, {"joint_checkpoint": True})
+    block = pipeline.blocks[0]
+    sparse = pipeline._block_dir(block["key"]) / "sparse"
+    sparse.mkdir(parents=True)
+    stats = {"images": 12, "points": 100}
+    pipeline.block_stats[block["key"]] = {"model": stats}
+    def filter_points(command, **kwargs):
+        assert command[1] == "point_filtering"
+        assert Path(command[command.index("--input_path") + 1]) == sparse
+        output = Path(command[command.index("--output_path") + 1])
+        (output / "images.bin").write_bytes((12).to_bytes(8, "little"))
+        (output / "points3D.bin").write_bytes(count.to_bytes(8, "little"))
+    monkeypatch.setattr(pipeline, "_run_tool", filter_points)
+    count = 76
+    assert pipeline._training_sparse("colmap", block) == sparse.with_name("sparse_filtered")
+    assert stats["filtered_points"] == 76
+    count = 0
+    with pytest.raises(rt.BlockFailed, match="多视角检查"):
+        pipeline._training_sparse("colmap", block)
+    pipeline.params["require_reused_poses"] = True
+    with pytest.raises(ValueError, match="位姿"):
+        pipeline._reuse_model()
+
+
+def test_joint_depth_options_apply_to_stock_trainer_and_respect_overrides():
+    stock = '"C:/training tools/python.exe" "C:/training tools/examples/simple_trainer.py" default'
+    assert toolchain.joint_depth_template(stock) == stock + " --depth_loss --depth_lambda 0.05"
+    for option in ("--no-depth-loss", "--depth_loss --depth-lambda 0.1"):
+        assert toolchain.joint_depth_template(stock + " " + option) == stock + " " + option
+    custom = "custom-trainer --data {source} --output {model}"
+    assert toolchain.joint_depth_template(custom) == custom
+
+
+def test_joint_task_reports_a_disconnected_checkpoint_before_training(tmp_path):
+    pipeline = _pipeline(tmp_path, {"joint_task": True})
+    pipeline.model_dir = tmp_path / "scene"
+    rt.splat.write_mock_colmap_model(pipeline.model_dir, [("cam/a.jpg", (0., 0., 0.))])
+    pipeline.photos = [{"file": "cam/a.jpg", "checkpoint_id": 1}, {"file": "cam/b.jpg", "checkpoint_id": 2}]
+    pipeline.blocks[0]["photos"] = [p["file"] for p in pipeline.photos]
+    pipeline._split()
+    assert pipeline.failed == ["b000"]
+    assert "没有进入同一个位姿模型：2" in pipeline._block_log("b000").read_text(encoding="utf-8")
+
+
+def test_mcmc_keeps_paths_flags_and_depth_supervision():
+    command = '"C:/default tools/python.exe" "C:/default tools/simple_trainer.py" default --result_dir "default/{model}"'
+    switched = toolchain.gsplat_strategy_template(command, "mcmc")
+    assert switched == command.replace('py" default', 'py" mcmc')
+    assert toolchain.joint_depth_template(switched).startswith(switched + " --depth_loss")
+    assert toolchain.gsplat_strategy_template(switched, "configured") == switched
+    with pytest.raises(toolchain.CommandError, match="MCMC"):
+        toolchain.gsplat_strategy_template('custom-trainer --result_dir {model}', "mcmc")
+
+
+def test_sparse_point_cloud_cannot_be_exported_as_a_trained_model(tmp_path):
+    pipeline = _pipeline(tmp_path)
+    block = pipeline._block_dir("b000")
+    splat_path = block / "dense" / "fused.ply"
+    splat_path.parent.mkdir(parents=True)
+    splat_path.touch()
+    assert pipeline._find_ply(block) is None
+
+
+def test_final_trainer_step_takes_precedence_over_an_older_snapshot_copied_later(tmp_path):
+    pipeline = _pipeline(tmp_path, {"toolchain": "gsplat", "iterations": 8000})
+    block = pipeline._block_dir("b000")
+    directory = block / "gs_model/ply"
+    directory.mkdir(parents=True)
+    final = directory / "point_cloud_7999.ply"
+    final.touch()
+    (directory / "point_cloud_999.ply").touch()
+    assert pipeline._find_ply(block) == final
+
+
+def test_gsplat_downsampling_preserves_subfolders_and_recovers_missing_views(tmp_path):
+    from PIL import Image
+    for folder, color in [("phoneA", "red"), ("phoneB", "blue")]:
+        source = tmp_path / "images" / folder
+        source.mkdir(parents=True)
+        Image.new("RGB", (40, 20), color).save(source / "0001.jpg")
+    rt.prepare_downsampled_images(tmp_path, 2)
+    first = tmp_path / "images_2/phoneA/0001.png"
+    second = tmp_path / "images_2/phoneB/0001.png"
+    second.unlink()
+    rt.prepare_downsampled_images(tmp_path, 2)
+    with Image.open(first) as a, Image.open(second) as b:
+        assert a.size == b.size == (20, 10)
+        assert a.getpixel((0, 0))[0] > 240 and b.getpixel((0, 0))[2] > 240
+
+
 def test_gsplat_block_lands_in_the_block_directory(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("THREEDGS_GSPLAT_COMMAND", _gsplat_template())
     pipeline = _pipeline(tmp_path, {"toolchain": "gsplat", "data_factor": 2})
@@ -481,3 +630,52 @@ def test_scrape_percent_reads_a_tqdm_bar():
     assert rt._scrape_percent("100%|##########| 300/300") == 100.0
     assert rt._scrape_percent("Step: 29999 num_GS=167459") is None
     assert rt._scrape_percent("only 120% of nothing") is None
+
+
+def test_ooobrush_requires_final_step_and_invokes_only_adapter_arguments(tmp_path, monkeypatch):
+    executable = tmp_path / "brush runtime" / "brush.exe"
+    executable.parent.mkdir()
+    executable.touch()
+    trainer = tmp_path / "simple_trainer.py"
+    trainer.touch()
+    monkeypatch.setenv("THREEDGS_OOOBRUSH_EXECUTABLE", str(executable))
+    monkeypatch.setenv("THREEDGS_GSPLAT_COMMAND", f'"{sys.executable}" "{trainer}" default')
+    pipeline = _pipeline(tmp_path, {"toolchain": "ooobrush", "iterations": 2000})
+    block = pipeline.blocks[0]
+    dense = _prepare_dense(pipeline, block)
+    commands = []
+    monkeypatch.setattr(pipeline, "_run_tool", lambda argv, **kw: commands.append(argv))
+    pipeline._real_block_training(0, block, dense)
+    directory = pipeline._block_dir(block["key"])
+    assert commands == [[sys.executable, str(Path(rt.__file__).with_name("train_ooobrush.py")),
+                         "--source", str(dense), "--result", str(directory / "gs_model"),
+                         "--iterations", "2000", "--executable", str(executable)]]
+    ply = directory / "gs_model/ply/point_cloud_1999.ply"
+    ply.parent.mkdir(parents=True)
+    (ply.parent / "point_cloud_999.ply").touch()
+    assert pipeline._find_ply(directory) is None
+    ply.touch()
+    assert pipeline._find_ply(directory) == ply
+
+def test_disconnected_production_checkpoints_use_separate_pose_components(tmp_path):
+    pipeline = _pipeline(tmp_path, {"recipe": "brush_detail", "merge_blocks": True})
+    pipeline.model_dir = pipeline.output_dir / "sparse_txt"
+    secondary = pipeline.output_dir / "pose_components/1"
+    pipeline.additional_models = [secondary]
+    pipeline.blocks = []
+    for index, model in enumerate((pipeline.model_dir, secondary)):
+        name = f"Video_{index}/000001.jpg"
+        key = f"b00{index}"
+        rt.splat.write_mock_colmap_model(model, [(name, (1., 2., 3.))])
+        pipeline.blocks.append({"key": key, "name": key, "checkpoint_id": index, "photos": [name]})
+    pipeline._split()
+    assert not pipeline.failed
+    assert pipeline.block_pose_sources == {"b000": pipeline.model_dir, "b001": secondary}
+    for key in pipeline.block_pose_sources:
+        ply = pipeline._block_dir(key) / "point_cloud.ply"
+        ply.touch()
+        pipeline.block_plys[key] = ply
+    pipeline._merge()
+    transforms = pipeline._transforms()
+    assert not transforms["shared_poses"] and transforms["merged"] is None
+    assert transforms["sfm"]["model_images"] == 2

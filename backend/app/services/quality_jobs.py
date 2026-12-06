@@ -20,7 +20,7 @@ Two properties fall out of this design, both deliberate:
 The trade-off: a burst of nearly identical photos uploaded in the *same* batch
 may not all be flagged, because their dHash values are only computed while the
 worker gets to them. Photos uploaded in a later batch are still compared against
-everything already checked.
+earlier uploads that have already passed and remain representatives.
 
 ``THREEDGS_QUALITY_INLINE=1`` runs the check inside the request instead; the test
 suite and tiny single-user deployments use that.
@@ -28,12 +28,15 @@ suite and tiny single-user deployments use that.
 
 from __future__ import annotations
 
+import logging
 import queue
+import sqlite3
 import threading
 import time
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session as OrmSession
 
 from .. import config, storage
@@ -42,9 +45,11 @@ from ..models import Photo, QualityReport
 from ..quality import analyze_image
 from ..quality.pipeline import LEVEL_ERROR, LEVEL_WARN, Issue, detect_duplicate
 from ..schemas import UploadResultOut
+from .stats import USABLE_STATUSES
 
 CHECKING_STATUS = "checking"
 DUPLICATE_CANDIDATE_LIMIT = 800
+logger = logging.getLogger(__name__)
 
 _UNREADABLE_ADVICE = (
     "这张照片打不开（可能已损坏，或者是本机不支持的格式）。请从相册直接上传原图。"
@@ -64,7 +69,7 @@ def _report_for(db: OrmSession, photo: Photo) -> QualityReport:
     path both need this and must not race each other into two rows)."""
     report = photo.quality
     if report is None:
-        report = QualityReport(photo_id=photo.id)
+        report = QualityReport(photo=photo)
         db.add(report)
     return report
 
@@ -88,15 +93,25 @@ def _store_failure(db: OrmSession, photo: Photo, message: str) -> None:
 def _find_duplicate(
     db: OrmSession, photo: Photo, dhash_value: str | None
 ) -> tuple[int | None, int]:
-    """Nearest dHash among the other photos of the same task."""
+    """Compare against earlier retained representatives, in stable upload order."""
+    # A requeued representative may already have dependents. Keep its place
+    # even if an older upload has since finished checking.
+    if photo.dhash is not None and photo.duplicate_of is None:
+        dependent = db.scalar(select(Photo.id).where(
+            Photo.task_id == photo.task_id, Photo.duplicate_of == photo.id,
+        ).limit(1))
+        if dependent is not None:
+            return None, 999
     candidates = db.execute(
         select(Photo.id, Photo.dhash)
         .where(
             Photo.task_id == photo.task_id,
-            Photo.id != photo.id,
+            tuple_(Photo.uploaded_at, Photo.id) < (photo.uploaded_at, photo.id),
+            Photo.status.in_(USABLE_STATUSES),
+            Photo.duplicate_of.is_(None),
             Photo.dhash.is_not(None),
         )
-        .order_by(Photo.uploaded_at.desc())
+        .order_by(Photo.uploaded_at.desc(), Photo.id.desc())
         .limit(DUPLICATE_CANDIDATE_LIMIT)
     ).all()
     return detect_duplicate(dhash_value, [(row[0], row[1]) for row in candidates])
@@ -284,8 +299,17 @@ class QualityQueue:
                 if photo_id is None:
                     return
                 self._check(photo_id)
-            except Exception:  # noqa: BLE001 - one bad photo must not kill the worker
-                pass
+            except OperationalError as exc:
+                # A long burst of video frames can keep SQLite's writer busy
+                # past busy_timeout. Retry in a fresh session behind the batch.
+                code = getattr(exc.orig, "sqlite_errorcode", 0) or 0
+                if code & 0xff in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    logger.warning("Retrying quality check for photo %s after SQLite contention", photo_id)
+                    self._queue.put(photo_id)
+                else:
+                    logger.exception("Database error checking photo %s", photo_id)
+            except Exception:
+                logger.exception("Quality check failed for photo %s", photo_id)
             finally:
                 self._queue.task_done()
 

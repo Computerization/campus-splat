@@ -75,6 +75,7 @@ def save_stream(
     folder: str,
     filename: str,
     max_bytes: int | None = None,
+    allowed_extensions: set[str] | None = None,
 ) -> SavedFile:
     """Stream an upload to ``<uploads>/<folder>/<filename>``, hashing as we go.
 
@@ -82,7 +83,12 @@ def save_stream(
     single huge upload fill the disk first.
     """
     config.ensure_dirs()
-    ext = check_extension(filename)
+    if allowed_extensions is None:
+        ext = check_extension(filename)
+    else:
+        ext = Path(filename).suffix.lower()
+        if ext not in allowed_extensions:
+            raise HTTPException(415, '不支持的文件类型')
 
     abs_folder = upload_folder(folder)
     abs_folder.mkdir(parents=True, exist_ok=True)

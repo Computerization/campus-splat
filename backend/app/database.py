@@ -55,6 +55,7 @@ def get_db() -> Iterator[Session]:
 # and doesn't lock the table, which is enough here; move to Alembic once we need
 # to change types or add indexes.
 _ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "source_videos": {"replaced_by_id": "INTEGER"},
     "auth_sessions": {"admin_id": "INTEGER", "volunteer_id": "INTEGER"},
     "tasks": {
         # Which fixed administrator owns the task (001-003)
@@ -62,7 +63,8 @@ _ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # ASCII folder under data/uploads/ (set when the row is created)
         "folder": "VARCHAR(80)",
     },
-    "photos": {"volunteer_id": "INTEGER", "assignment_id": "INTEGER"},
+    "photos": {"volunteer_id": "INTEGER", "assignment_id": "INTEGER",
+               "source_video_id": "INTEGER REFERENCES source_videos(id) ON DELETE SET NULL", "frame_index": "INTEGER"},
     "checkpoints": {
         "length_m": "FLOAT",
         "width_m": "FLOAT",
@@ -112,6 +114,14 @@ def init_db() -> None:
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM auth_sessions WHERE admin_id IS NULL AND volunteer_id IS NULL"))
         conn.execute(text("UPDATE tasks SET owner_admin_id=1 WHERE owner_admin_id IS NULL"))
+        # Before video uploads existed every volunteer upload was a photo.
+        # Preserve an established mode even after photos are removed or retaken.
+        conn.execute(text("""
+            INSERT OR IGNORE INTO checkpoint_upload_modes (checkpoint_id, volunteer_id, kind)
+            SELECT DISTINCT p.checkpoint_id, p.volunteer_id, 'photo' FROM photos p
+            JOIN volunteer_accounts v ON v.id = p.volunteer_id
+            WHERE p.checkpoint_id IS NOT NULL AND p.source_video_id IS NULL
+        """))
 
 
 def _seed_admin_accounts() -> None:

@@ -118,7 +118,7 @@ class CheckpointCreateIn(BaseModel):
     indoor: bool = True
     instructions: str | None = None
     find_hint: str | None = None
-    shot_count: int | None = Field(default=None, ge=1, le=64)
+    shot_count: int | None = Field(default=None, ge=1)
     # Left empty, the server estimates it from the room size (services/shots.py).
     # That is what the "点位名|位置|长x宽x高" import format relies on.
     angles: list[AngleSpec] | None = None
@@ -139,7 +139,7 @@ class CheckpointPatchIn(BaseModel):
     indoor: bool | None = None
     instructions: str | None = None
     find_hint: str | None = None
-    shot_count: int | None = Field(default=None, ge=1, le=64)
+    shot_count: int | None = Field(default=None, ge=1)
     angles: list[AngleSpec] | None = None
     status: CheckpointStatus | None = None
     admin_note: str | None = None
@@ -306,24 +306,31 @@ class TrainingParamsIn(BaseModel):
     console can expose the whole graded flow without touching the backend.
     """
 
+    recipe: Literal["custom", "brush_detail"] = "custom"
     iterations: int = Field(default=30_000, ge=1_000, le=200_000)
     # COLMAP feature extraction long side (the SfM stage is RAM-bound)
     image_resize: int = Field(default=2000, ge=800, le=8000)
     # Training long side — the first knob to turn when a block runs out of VRAM
     train_resize: int = Field(default=1600, ge=400, le=8000)
-    toolchain: Literal["3dgs", "gsplat"] = "3dgs"
+    toolchain: Literal["3dgs", "gsplat", "ooobrush"] = "3dgs"
+    use_source_registered: bool = False
+    gsplat_strategy: Literal["configured", "mcmc"] = "configured"
     # gsplat only: train on images downsampled by this factor (--data_factor).
     # First lever when a block runs out of VRAM (docs/training-toolchain.md §二).
     data_factor: Literal[1, 2, 4] = 1
     matcher: Literal["auto", "vocab_tree", "sequential", "exhaustive"] = "auto"
     # A checkpoint with more usable photos than this is cut into several blocks
     block_max_photos: int = Field(default=600, ge=20, le=5000)
+    joint_checkpoint: bool = False
+    joint_task: bool = False
+    video_frame_limit: int = Field(default=0, ge=0)
     merge_blocks: bool = True
     rtk_align: bool = True
 
 
 class TrainingCreateIn(BaseModel):
     task_id: int | None = None
+    reuse_run_id: int | None = Field(default=None, ge=1)
     name: str | None = Field(default=None, max_length=128)
     params: TrainingParamsIn | None = None
 
@@ -394,7 +401,17 @@ class SolveActivityOut(BaseModel):
     eta_s: int | None = None
 
 
+class TrainingPoseSourceOut(BaseModel):
+    id: int
+    name: str
+
+
 class TrainingPreflightOut(BaseModel):
+    recipe: str = "custom"
+    base_steps: int = 30000
+    refinement_steps: int = 0
+    input_blocker: str | None = None
+    available_photo_count: int | None = None
     task_id: int
     task_name: str
     kind: str
@@ -402,6 +419,7 @@ class TrainingPreflightOut(BaseModel):
     gps_photos: int
     block_max_photos: int
     blocks: list[TrainingBlockPlanOut] = Field(default_factory=list)
+    pose_sources: list[TrainingPoseSourceOut] = Field(default_factory=list)
     estimated_gaussians_per_block: int = 0
     gaussian_budget: int = 0
     warnings: list[str] = Field(default_factory=list)
@@ -440,12 +458,24 @@ class TrainingPreviewSceneOut(BaseModel):
     transform_source: str = "identity"
 
 
+class TrainingPreviewCameraOut(BaseModel):
+    scene_key: str
+    image: str
+    position: list[float]
+    target: list[float]
+    up: list[float]
+    navigation_up: list[float] | None = None
+    horizontal_fov_deg: float | None = None
+    vertical_fov_deg: float | None = None
+
+
 class TrainingPreviewOut(BaseModel):
     run_id: int
     name: str
     status: str
     coordinate_system: str
     scenes: list[TrainingPreviewSceneOut] = Field(default_factory=list)
+    initial_camera: TrainingPreviewCameraOut | None = None
 
 
 class PlacementIn(BaseModel):

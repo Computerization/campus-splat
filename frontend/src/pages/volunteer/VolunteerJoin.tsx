@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../auth'
-import { ErrorBox, LanguageSwitcher } from '../../components/common'
-import { BrandMark } from '../../components/Icon'
+import { ErrorBox } from '../../components/common'
+import { PublicHeader } from '../../components/PublicHeader'
 import { useI18n } from '../../i18n'
 
 export default function VolunteerJoin() {
@@ -25,20 +25,16 @@ export default function VolunteerJoin() {
     try { await volunteerLogin(username.trim(), password, register); navigate(destination, {replace: true}) }
     catch (err) { setError(err) } finally { setBusy(false) }
   }
-  return <div className="auth-page"><div className="auth-card">
-    <div className="row between" style={{alignItems: 'center', marginBottom: 20}}>
-      <Link to="/" className="auth-brand" style={{marginBottom: 0}}><BrandMark size={26} />{t('app.name')}</Link>
-      <LanguageSwitcher compact />
-    </div>
-    <h1 style={{marginTop: 0}}>{register ? t('volunteer.join.registerTitle') : t('volunteer.join.loginTitle')}</h1>
-    <p className="sub">{register ? t('volunteer.join.registerSub') : t('volunteer.join.loginSub')}</p>
+  return <div className="portal-auth"><PublicHeader /><main className="portal-auth-main"><div className="portal-auth-card">
+        <h1 style={{marginTop: 0}}>{register ? t('volunteer.join.registerTitle') : t('volunteer.join.loginTitle')}</h1>
+    {register && <p className="sub">{t('volunteer.join.registerSub')}</p>}
     <form onSubmit={submit}>
       <label className="field"><span>{t('volunteer.join.username')}</span><input required type="text" maxLength={64} autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} /></label>
       <label className="field"><span>{t('volunteer.join.password')}</span><input required type="password" maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} /></label>
       {register && <label className="field"><span>{t('volunteer.join.confirm')}</span><input required type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} /></label>}
-      {error ? <ErrorBox error={error} /> : null}
+      {error ? <div role="alert"><ErrorBox error={error} /></div> : null}
       <button className="btn btn-primary block" disabled={busy}>{busy ? t('common.processing') : register ? t('volunteer.join.registerSubmit') : t('volunteer.join.loginSubmit')}</button>
     </form>
     <button className="btn btn-ghost block" style={{marginTop: 12}} disabled={busy} onClick={() => {setRegister(!register); setError(null)}}>{register ? t('volunteer.join.toLogin') : t('volunteer.join.toRegister')}</button>
-  </div></div>
+  </div></main></div>
 }

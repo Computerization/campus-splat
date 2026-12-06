@@ -5,31 +5,35 @@ Goal: usable one-handed while standing in a corridor.
   * a volunteer takes **one checkpoint at a time**: shoot it, upload it, hand it
     in, then take the next one — no "collect every room of a task, submit once"
   * the checkpoint page says where to go, how to shoot and how many shots
-  * upload returns a verdict immediately, so a bad photo is retaken on the spot
+  * the original video is available for review as soon as it is stored
 
-Handing a checkpoint in means *its* photos are ready for review; an admin judges
+Handing a checkpoint in means its capture is ready for review; an admin judges
 that checkpoint on its own (see routers/reviews.py).
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session as OrmSession
+from hashlib import sha256
+from collections.abc import AsyncIterator
+from pathlib import Path
 
-from .. import config
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from starlette.datastructures import UploadFile
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session as OrmSession, joinedload
+
+from .. import storage
 from ..database import get_db
-from ..models import AuthSession, Checkpoint, Photo, Task, VolunteerAccount, utcnow
+from ..models import AuthSession, Checkpoint, SourceVideo, Photo, Task, VolunteerAccount, utcnow
 from ..schemas import (
     CheckpointProgressOut,
     PhotoOut,
     QualityOut,
-    UploadBatchOut,
     UploadResultOut,
 )
 from ..security import require_volunteer
-from ..services import stats
-from ..services.ingest import dispatch_quality, ingest_upload
+from ..services import stats, video
+from ..services.ingest import photo_folder
 from ..services.quality_jobs import result_from_photo
 
 router = APIRouter(prefix="/api/volunteer", tags=["volunteer"])
@@ -102,34 +106,44 @@ def _my_photo_count(
     return db.execute(query).scalar_one() or 0
 
 
-def _card(db: OrmSession, checkpoint: Checkpoint, progress: CheckpointProgressOut,
-          session: AuthSession) -> dict:
-    """One row for the volunteer's board."""
-    task = db.get(Task, checkpoint.task_id)
-    return {
-        "checkpoint": progress.model_dump(mode="json"),
-        "task_id": checkpoint.task_id,
-        "task_name": task.name if task else "（任务已删除）",
-        "task_kind": task.kind if task else "indoor",
-        "review_status": checkpoint.review_status,
-        "review_note": checkpoint.review_note,
-        "attempt": checkpoint.attempt or 0,
-        "mine": checkpoint.claimed_by == session.volunteer_id,
-        "my_photo_count": _my_photo_count(db, checkpoint.id, session),
-        "my_usable_count": _my_photo_count(db, checkpoint.id, session, exclude_rejected=True),
-        "claimed_by_someone_else": checkpoint.claimed_by not in (None, session.volunteer_id),
-    }
-
-
-def _cards(db: OrmSession, checkpoints: list[Checkpoint], session: AuthSession) -> list[dict]:
+def _cards(db: OrmSession, checkpoints: list[Checkpoint], session: AuthSession) -> dict[int, dict]:
     if not checkpoints:
-        return []
+        return {}
     task_ids = sorted({checkpoint.task_id for checkpoint in checkpoints})
+    tasks = {task.id: task for task in db.scalars(select(Task).where(Task.id.in_(task_ids)))}
     progress_map = stats.checkpoint_progress_map(db, task_ids)
-    return [
-        _card(db, checkpoint, stats.to_progress(checkpoint, progress_map.get((checkpoint.task_id, checkpoint.id))), session)
-        for checkpoint in checkpoints
-    ]
+    frame_counts = {
+        checkpoint_id: (total, usable)
+        for checkpoint_id, total, usable in db.execute(
+            select(Photo.checkpoint_id, func.count(), func.count().filter(Photo.status != "rejected"))
+            .where(Photo.task_id.in_(task_ids), Photo.volunteer_id == session.volunteer_id)
+            .group_by(Photo.checkpoint_id)
+        )
+    }
+    video_counts = dict(db.execute(
+        select(SourceVideo.checkpoint_id, func.count())
+        .where(SourceVideo.task_id.in_(task_ids), SourceVideo.volunteer_id == session.volunteer_id)
+        .group_by(SourceVideo.checkpoint_id)
+    ).all())
+    cards = {}
+    for cp in checkpoints:
+        total, usable = frame_counts.get(cp.id, (0, 0))
+        progress = stats.to_progress(cp, progress_map.get((cp.task_id, cp.id)))
+        cards[cp.id] = {
+            "checkpoint": progress.model_dump(mode="json"),
+            "task_id": cp.task_id,
+            "task_name": tasks[cp.task_id].name,
+            "task_kind": tasks[cp.task_id].kind,
+            "review_status": cp.review_status,
+            "review_note": cp.review_note,
+            "attempt": cp.attempt or 0,
+            "mine": cp.claimed_by == session.volunteer_id,
+            "my_photo_count": total,
+            "my_usable_count": usable,
+            "my_video_count": video_counts.get(cp.id, 0),
+            "claimed_by_someone_else": cp.claimed_by not in (None, session.volunteer_id),
+        }
+    return cards
 
 
 @router.get("/board")
@@ -138,11 +152,6 @@ def checkpoint_board(
     db: OrmSession = Depends(get_db),
 ) -> dict:
     """点位大厅：我手上的、可以接的、等我上传的、已经通过的。"""
-    mine = [row.id for row in db.execute(
-        select(Checkpoint).where(Checkpoint.claimed_by == session.volunteer_id,
-                                 Checkpoint.review_status.in_(OPEN_STATUSES))
-    ).scalars().all()]
-
     held = [row for row in db.execute(
         select(Checkpoint).where(Checkpoint.claimed_by == session.volunteer_id,
                                  Checkpoint.review_status.in_(OPEN_STATUSES))
@@ -175,12 +184,11 @@ def checkpoint_board(
     # "One at a time" only counts what has not been handed in yet: a checkpoint
     # sent back for a retake may wait while the volunteer does something else.
     busy = any(row.review_status == "pending" for row in held)
+    groups = {"held": held, "reviewing": reviewing, "approved": approved, "available": available}
+    cards = _cards(db, [cp for checkpoints in groups.values() for cp in checkpoints], session)
     return {
         "busy": busy,
-        "held": _cards(db, held, session),
-        "reviewing": _cards(db, reviewing, session),
-        "approved": _cards(db, approved, session),
-        "available": _cards(db, available, session),
+        **{name: [cards[cp.id] for cp in checkpoints] for name, checkpoints in groups.items()},
     }
 
 
@@ -203,8 +211,7 @@ def claim_checkpoint(
     if checkpoint.status == "blocked":
         raise HTTPException(status.HTTP_409_CONFLICT, "这个点位暂不可拍摄，请等管理员处理")
     if checkpoint.claimed_by == session.volunteer_id:
-        progress_map = stats.checkpoint_progress_map(db, [checkpoint.task_id])
-        return _card(db, checkpoint, stats.to_progress(checkpoint, progress_map.get((checkpoint.task_id, checkpoint.id))), session)
+        return _cards(db, [checkpoint], session)[checkpoint.id]
     if checkpoint.claimed_by is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "这个点位已被其他志愿者接取")
 
@@ -223,8 +230,7 @@ def claim_checkpoint(
         checkpoint.status = "in_progress"
     db.commit()
 
-    progress_map = stats.checkpoint_progress_map(db, [checkpoint.task_id])
-    return _card(db, checkpoint, stats.to_progress(checkpoint, progress_map.get((checkpoint.task_id, checkpoint.id))), session)
+    return _cards(db, [checkpoint], session)[checkpoint.id]
 
 
 @router.post("/checkpoints/{checkpoint_id}/release")
@@ -255,7 +261,7 @@ def submit_checkpoint(
     session: AuthSession = Depends(require_volunteer),
     db: OrmSession = Depends(get_db),
 ) -> dict:
-    """提交这个点位的照片，等管理员审核（可以马上接下一个点位）。"""
+    """提交这个点位的素材，等管理员审核（可以马上接下一个点位）。"""
     _write_lock(db)
     checkpoint = _load_checkpoint(db, checkpoint_id)
     if checkpoint.claimed_by != session.volunteer_id:
@@ -265,13 +271,13 @@ def submit_checkpoint(
     if checkpoint.review_status == "approved":
         raise HTTPException(status.HTTP_409_CONFLICT, "这个点位已经审核通过")
 
-    # Still-being-checked photos count: the quality worker can lag behind the
-    # upload, and the volunteer stands in the corridor, not waiting for it.
-    uploaded = _my_photo_count(db, checkpoint.id, session, exclude_rejected=True)
-    if uploaded == 0:
+    has_video = db.scalar(select(SourceVideo.id).where(SourceVideo.checkpoint_id == checkpoint.id,
+                                                      SourceVideo.volunteer_id == session.volunteer_id).limit(1))
+    uploaded = has_video or _my_photo_count(db, checkpoint.id, session, exclude_rejected=True)
+    if not uploaded:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "这个点位还没有可用的照片，先上传照片再提交",
+            "请先上传这个点位的视频再提交",
         )
 
     checkpoint.review_status = "submitted"
@@ -283,8 +289,7 @@ def submit_checkpoint(
         checkpoint.status = "in_progress"
     db.commit()
 
-    progress_map = stats.checkpoint_progress_map(db, [checkpoint.task_id])
-    return _card(db, checkpoint, stats.to_progress(checkpoint, progress_map.get((checkpoint.task_id, checkpoint.id))), session)
+    return _cards(db, [checkpoint], session)[checkpoint.id]
 
 
 @router.get("/checkpoints/{checkpoint_id}")
@@ -307,13 +312,24 @@ def checkpoint_detail(
 
     my_photos = db.execute(
         select(Photo)
-        .where(Photo.checkpoint_id == checkpoint.id, Photo.volunteer_id == session.volunteer_id)
+        .options(joinedload(Photo.quality))
+        .where(Photo.checkpoint_id == checkpoint.id, Photo.volunteer_id == session.volunteer_id,
+               Photo.source_video_id.is_(None))
         .order_by(Photo.uploaded_at.desc())
         .limit(60)
     ).scalars().all()
 
+    clips = db.scalars(select(SourceVideo).where(SourceVideo.checkpoint_id == checkpoint.id,
+                                                 SourceVideo.volunteer_id == session.volunteer_id)
+                       .order_by(SourceVideo.id.desc())).all()
+    generation = f"{task.id}/{task.access_code}/{task.created_at.isoformat()}/{checkpoint.id}/{checkpoint.created_at.isoformat()}"
     return {
+        "draft_generation": sha256(generation.encode()).hexdigest(),
         "checkpoint": progress.model_dump(mode="json"),
+        "upload_mode": "video",
+        "can_submit": checkpoint.claimed_by == session.volunteer_id and checkpoint.review_status in OPEN_STATUSES
+                      and (bool(clips) or bool(_my_photo_count(db, checkpoint.id, session, exclude_rejected=True))),
+        "videos": [video.describe(clip, session) for clip in clips],
         "task": {"id": task.id, "name": task.name, "kind": task.kind},
         "review": {
             "status": checkpoint.review_status,
@@ -332,49 +348,77 @@ def checkpoint_detail(
     }
 
 
-@router.post("/checkpoints/{checkpoint_id}/photos", response_model=UploadBatchOut)
-def upload_photos(
-    checkpoint_id: int,
-    files: list[UploadFile] = File(...),
-    session: AuthSession = Depends(require_volunteer),
-    db: OrmSession = Depends(get_db),
-) -> UploadBatchOut:
+async def _upload_files(request: Request) -> AsyncIterator[list[UploadFile]]:
+    # Explicit parsing also removes Starlette's default 1000-file ceiling.
+    # The context manager closes every temporary upload, including on failure.
+    async with request.form(max_files=float("inf")) as form:
+        files = form.getlist("files")
+        if any(not isinstance(file, UploadFile) for file in files):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "请上传文件")
+        if not files:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "没有收到文件")
+        yield files
+
+
+def _upload_target(
+    db: OrmSession, checkpoint_id: int, session: AuthSession,
+) -> tuple[Task, Checkpoint]:
     checkpoint = _load_checkpoint(db, checkpoint_id)
     task = _load_active_task(db, checkpoint)
     if checkpoint.claimed_by != session.volunteer_id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "先接取这个点位，再上传照片")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "先接取这个点位，再上传")
     if checkpoint.review_status == "submitted":
         raise HTTPException(status.HTTP_409_CONFLICT, "这个点位已经提交，等管理员审核结果")
     if checkpoint.review_status == "approved":
         raise HTTPException(status.HTTP_409_CONFLICT, "这个点位已经审核通过，不需要再上传")
 
-    if not files:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "没有收到文件")
-    if len(files) > config.MAX_FILES_PER_REQUEST:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            f"一次最多上传 {config.MAX_FILES_PER_REQUEST} 张，请分几批",
-        )
+    return task, checkpoint
 
-    results: list[UploadResultOut] = []
-    new_photos: list[Photo] = []
-    for upload in files:
-        result = ingest_upload(
-            db, task=task, checkpoint=checkpoint, session=session, upload=upload
-        )
-        results.append(result)
-        if result.photo_id is not None:
-            photo = db.get(Photo, result.photo_id)
-            if photo is not None:
-                new_photos.append(photo)
-    # The submission path commits per batch, so the background quality worker can
-    # see these rows only after the commit (services/ingest.py documents this).
-    for photo in new_photos:
-        dispatch_quality(db, photo)
 
-    progress_map = stats.checkpoint_progress_map(db, [task.id])
-    progress: CheckpointProgressOut = stats.to_progress(checkpoint, progress_map.get((task.id, checkpoint.id)))
-    return UploadBatchOut(results=results, checkpoint=progress)
+@router.post("/checkpoints/{checkpoint_id}/photos")
+def upload_photos(checkpoint_id: int, session: AuthSession = Depends(require_volunteer)):
+    raise HTTPException(415, "仅支持上传视频，请使用视频上传入口")
+
+
+@router.post("/checkpoints/{checkpoint_id}/videos")
+def upload_videos(
+    checkpoint_id: int,
+    session: AuthSession = Depends(require_volunteer),
+    files: list[UploadFile] = Depends(_upload_files),
+    db: OrmSession = Depends(get_db),
+) -> dict:
+    task, checkpoint = _upload_target(db, checkpoint_id, session)
+    folder = photo_folder(task, checkpoint) + "/videos"
+    saved = []
+    clips = []
+    unused = []
+    try:
+        for upload in files:
+            saved.append(video.save_source(upload, folder))
+        _write_lock(db)
+        _upload_target(db, checkpoint_id, session)
+        for upload, source in zip(files, saved):
+            clip = db.scalar(select(SourceVideo).where(SourceVideo.checkpoint_id == checkpoint_id,
+                             SourceVideo.volunteer_id == session.volunteer_id, SourceVideo.sha256 == source.sha256))
+            if clip is None:
+                clip = SourceVideo(task_id=task.id, checkpoint_id=checkpoint_id, volunteer_id=session.volunteer_id,
+                                   nickname=session.nickname, original_filename=Path(upload.filename).name[:255],
+                                   stored_path=source.rel_path, sha256=source.sha256, size_bytes=source.size_bytes)
+                db.add(clip)
+                db.flush()
+            else:
+                unused.append(source)
+            clips.append(clip)
+        db.commit()
+    except Exception:
+        db.rollback()
+        for source in saved:
+            storage.delete_file(source.rel_path)
+        raise
+    for source in unused:
+        storage.delete_file(source.rel_path)
+    video.queue.wake.set()
+    return {"videos": [video.describe(clip, session) for clip in clips]}
 
 
 @router.get("/photos", response_model=list[UploadResultOut])
@@ -399,7 +443,7 @@ def photo_results(
         return []
 
     photos = db.execute(
-        select(Photo).where(
+        select(Photo).options(joinedload(Photo.quality)).where(
             Photo.id.in_(wanted),
             Photo.volunteer_id == session.volunteer_id,
         )

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import secrets
 
-from .conftest import admin_login, jpeg_bytes, make_textured_image, register_volunteer
+from .conftest import admin_login, jpeg_bytes, make_textured_image, register_volunteer, seed_legacy_files
 from .test_workflow import task
 
 
@@ -21,11 +21,7 @@ def _upload(client, headers, checkpoint_id: int, *, count: int = 1, seed: int = 
         )
         for index in range(count)
     ]
-    response = client.post(
-        f"/api/volunteer/checkpoints/{checkpoint_id}/photos", files=files, headers=headers
-    )
-    assert response.status_code == 200, response.text
-    return response.json()
+    return {"results": seed_legacy_files(headers, checkpoint_id, [entry for _, entry in files])}
 
 
 def _claim(client, headers, checkpoint_id: int):
@@ -97,7 +93,7 @@ def test_uploading_requires_holding_the_checkpoint(client, admin_headers):
 
     # Nobody holds it yet.
     assert client.post(
-        f"/api/volunteer/checkpoints/{room['id']}/photos",
+        f"/api/volunteer/checkpoints/{room['id']}/videos",
         files=[("files", ("a.jpg", jpeg_bytes(make_textured_image(800, 600)), "image/jpeg"))],
         headers=second,
     ).status_code == 403
@@ -114,7 +110,7 @@ def test_submitting_needs_a_usable_photo(client, admin_headers):
     assert _claim(client, v, room["id"]).status_code == 200
     response = _submit(client, v, room["id"])
     assert response.status_code == 400
-    assert "还没有可用的照片" in response.json()["detail"]
+    assert "先上传" in response.json()["detail"]
 
 
 # ------------------------------------------------------------------ 审核权限
@@ -269,7 +265,8 @@ def test_bulk_import_derives_the_shot_count_from_the_size(client, admin_headers)
             "mode": "append",
             "items": [
                 {"name": "大教室", "room": "301", "length_m": 8, "width_m": 6, "room_height_m": 3},
-                {"name": "走廊", "room": "3F", "length_m": 20, "width_m": 3, "room_height_m": 3},
+                {"name": "走廊", "room": "3F", "length_m": 40, "width_m": 3, "room_height_m": 3},
+                {"name": "手动填写", "shot_count": 150},
                 {"name": "没写尺寸的", "room": "302"},
             ],
         },
@@ -281,8 +278,9 @@ def test_bulk_import_derives_the_shot_count_from_the_size(client, admin_headers)
     # 表面积 2*(8*6+8*3+6*3)=180 m²，每张 5 m² → 36 张
     assert by_name["大教室"]["shot_count"] == 36
     assert by_name["大教室"]["room"] == "301"
-    # 2*(20*3+20*3+3*3)=258 m² → 52 张（上限 64）
-    assert by_name["走廊"]["shot_count"] == 52
+    # 2*(40*3+40*3+3*3)=498 m² → 100 张
+    assert by_name["走廊"]["shot_count"] == 100
+    assert by_name["手动填写"]["shot_count"] == 150
     # 没有尺寸就退回默认 4 张
     assert by_name["没写尺寸的"]["shot_count"] == 4
 

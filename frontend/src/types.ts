@@ -227,6 +227,15 @@ export interface TrainingBlock {
 }
 
 export interface TrainingArtifact {
+  review_filename?: string
+  validation?: { status: 'unavailable' } | {
+    status: 'measured'
+    evaluated: number
+    held_out: number
+    psnr_db: number
+    psnr_p10_db: number
+    ssim: number | null
+  }
   kind: 'ply' | 'transform' | 'manifest' | string
   name: string
   /** Path relative to the data directory (never served as a download) */
@@ -243,14 +252,20 @@ export interface TrainingRunDetail extends TrainingRun {
 }
 
 export interface TrainingParams {
+  use_source_registered: boolean
+  recipe?: 'custom' | 'brush_detail'
+  gsplat_strategy: 'configured' | 'mcmc'
   iterations: number
   image_resize: number
   train_resize: number
-  toolchain: '3dgs' | 'gsplat'
+  toolchain: '3dgs' | 'gsplat' | 'ooobrush'
   /** gsplat only: train on images downsampled by this factor (--data_factor) */
   data_factor: 1 | 2 | 4
   matcher: 'auto' | 'vocab_tree' | 'sequential' | 'exhaustive'
   block_max_photos: number
+  joint_checkpoint: boolean
+  joint_task: boolean
+  video_frame_limit: number
   merge_blocks: boolean
   rtk_align: boolean
 }
@@ -265,6 +280,12 @@ export interface TrainingBlockPlan {
 }
 
 export interface TrainingPreflight {
+  recipe?: TrainingParams['recipe']
+  base_steps?: number
+  refinement_steps?: number
+  input_blocker?: string | null
+  available_photo_count?: number | null
+  pose_sources: { id: number; name: string }[]
   task_id: number
   task_name: string
   kind: 'indoor' | 'outdoor'
@@ -276,7 +297,7 @@ export interface TrainingPreflight {
   gaussian_budget: number
   warnings: string[]
   /** Which trainer command the selected toolchain reads, and whether it is usable */
-  toolchain: '3dgs' | 'gsplat'
+  toolchain: '3dgs' | 'gsplat' | 'ooobrush'
   toolchain_env_var: string
   command_configured: boolean
   command_program: string | null
@@ -332,6 +353,16 @@ export interface PlacementUpdate {
 }
 
 export interface TrainingPreview {
+  initial_camera?: {
+    scene_key: string
+    image: string
+    position: number[]
+    target: number[]
+    up: number[]
+    navigation_up?: number[] | null
+    horizontal_fov_deg?: number | null
+    vertical_fov_deg?: number | null
+  } | null
   run_id: number
   name: string
   status: TrainingStatus
@@ -375,6 +406,7 @@ export interface HardwareInfo {
 }
 
 export interface ToolchainStatus {
+  supports_mcmc?: boolean
   /** The .env variable this toolchain reads (doc §二 「接进网站」) */
   env_var: string
   configured: boolean
@@ -400,7 +432,7 @@ export interface SystemInfo {
     mode: 'mock' | 'real'
     colmap_configured: boolean
     vocab_tree_configured: boolean
-    toolchains: Record<'3dgs' | 'gsplat', ToolchainStatus>
+    toolchains: Record<'3dgs' | 'gsplat' | 'ooobrush', ToolchainStatus>
   } | null
 }
 
@@ -440,7 +472,24 @@ export interface TaskDetail {
   checkpoints: CheckpointProgress[]
 }
 
+export type UploadMode = 'photo' | 'video'
+
+export interface SourceVideo {
+  id: number
+  original_filename: string
+  size_bytes: number
+  status: 'queued' | 'processing' | 'ready' | 'failed' | 'replaced'
+  replaced_by_id: number | null
+  frame_count: number
+  error: string | null
+  url: string
+}
+
 export interface CheckpointDetail {
+  draft_generation?: string
+  can_submit: boolean
+  videos: SourceVideo[]
+  upload_mode: UploadMode | null
   checkpoint: CheckpointProgress
   task: { id: number; name: string; kind: string }
   review: {
@@ -467,6 +516,7 @@ export interface CheckpointCard {
   mine: boolean
   my_photo_count: number
   my_usable_count: number
+  my_video_count?: number
   claimed_by_someone_else: boolean
 }
 
@@ -484,7 +534,7 @@ export interface CheckpointBoard {
  *  is an admin's manual override of a single photo's quality verdict.) */
 export type CheckpointReviewStatus = 'pending' | 'submitted' | 'approved' | 'returned'
 export type SolveStatus = 'none' | 'queued' | 'running' | 'done' | 'failed'
-export type SolveVerdict = 'ok' | 'risky' | 'failed'
+export type SolveVerdict = 'ok' | 'risky' | 'failed' | 'error'
 export type SolveLevel = 'good' | 'warn' | 'bad'
 
 export interface SolveCheck {
@@ -542,18 +592,20 @@ export interface SolveReport {
   mean_error_px: number
   median_error_px: number
   worst_images: { name: string; error: number }[]
+  /** Photos outside the largest model; some may register in smaller models. */
   unregistered_images: string[]
   skipped_images: string[]
   elapsed_s: number
   log_tail: string[]
-  score: number
+  score: number | null
   checks: SolveCheck[]
-  can_reconstruct: boolean
+  can_reconstruct: boolean | null
   verdict: SolveVerdict
   suggestions: SolveSuggestion[]
 }
 
 export interface CheckpointReviewItem {
+  video_count: number
   checkpoint_id: number
   name: string
   room: string | null
@@ -577,6 +629,8 @@ export interface CheckpointReviewItem {
 }
 
 export interface CheckpointReviewDetail extends CheckpointReviewItem {
+  legacy_photo_count: number
+  videos: SourceVideo[]
   photos: Photo[]
   report: SolveReport | null
   shots_note: string | null

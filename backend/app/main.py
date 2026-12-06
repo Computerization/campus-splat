@@ -20,6 +20,7 @@ from .database import init_db
 from .quality import HEIF_SUPPORTED
 from .routers import admin, auth, media, reviews, volunteer, workflow
 from .services.quality_jobs import queue as quality_queue
+from .services.video import queue as video_queue
 from .services.recon import queue as recon_queue
 from .services.training import manager as training_manager
 
@@ -37,6 +38,7 @@ async def lifespan(app: FastAPI):
         logger.info("质检在请求内同步执行（THREEDGS_QUALITY_INLINE=1）")
     else:
         quality_queue.start()  # background checks; uploads never wait for them
+    video_queue.start()
     training_manager.start()
     # A restart loses track of the trial solver, so rows that still say "running"
     # are marked failed instead of showing a job that spins forever.
@@ -47,6 +49,7 @@ async def lifespan(app: FastAPI):
     finally:
         recon_queue.shutdown()
         training_manager.shutdown()
+        video_queue.shutdown()
         quality_queue.shutdown()
 
 

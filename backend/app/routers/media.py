@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session as OrmSession
 
 from .. import storage
 from ..database import get_db
-from ..models import AuthSession, Checkpoint, Photo, Task
+from ..models import AuthSession, Checkpoint, Photo, SourceVideo, Task
 from ..security import current_session
 
 router = APIRouter(prefix="/api/media", tags=["media"])
@@ -87,3 +87,13 @@ def get_checkpoint_reference(
     if task is None or task.status == 'deleted':
         raise HTTPException(status.HTTP_404_NOT_FOUND, '任务已删除')
     return _respond(checkpoint.reference_image)
+
+@router.get("/video/{video_id}")
+def source_video(video_id: int, download: bool = False,
+                 session: AuthSession = Depends(current_session), db: OrmSession = Depends(get_db)):
+    clip = db.get(SourceVideo, video_id)
+    if clip is None or db.get(Task, clip.task_id).status == "deleted":
+        raise HTTPException(404, "视频不存在")
+    if session.role != "admin" and clip.volunteer_id != session.volunteer_id:
+        raise HTTPException(403, "无权查看这个视频")
+    return _respond(clip.stored_path, filename=clip.original_filename if download else None)

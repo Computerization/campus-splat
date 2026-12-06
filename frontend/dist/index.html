@@ -1,38 +1,21 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="mono">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
-    />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f5f6" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1418" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
     <title>校园 3DGS 采集</title>
     <script>
-      // Pick the theme before the first paint so a dark system never flashes light.
-      // Stored preference wins; otherwise follow the OS and keep following it.
-      ;(function () {
-        var root = document.documentElement
-        function apply(dark) {
-          root.setAttribute('data-theme', dark ? 'dark' : 'light')
+      try {
+        var theme = localStorage.getItem('threedgs.theme')
+        if (theme === 'claude' || theme === 'light-green') {
+          document.documentElement.dataset.theme = theme
+          document.querySelector('meta[name="theme-color"]').content = theme === 'claude' ? '#faf9f5' : '#fcfdf8'
         }
-        try {
-          var stored = localStorage.getItem('threedgs.theme')
-          var media = window.matchMedia('(prefers-color-scheme: dark)')
-          apply(stored ? stored === 'dark' : media.matches)
-          if (!stored && media.addEventListener) {
-            media.addEventListener('change', function (event) {
-              apply(event.matches)
-            })
-          }
-        } catch (error) {
-          apply(false)
-        }
-      })()
+      } catch {}
     </script>
-    <script type="module" crossorigin src="/assets/index-CrWXVQy1.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-Cm4ZXthK.css">
+    <script type="module" crossorigin src="/assets/index-DzU7mfyf.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Cpm9c_bC.css">
   </head>
   <body>
     <div id="root"></div>

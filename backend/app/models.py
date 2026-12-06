@@ -185,7 +185,8 @@ class Checkpoint(Base):
     # How far the shooting is: pending | in_progress | done | blocked
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     admin_note: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # Draft identity must distinguish checkpoints recreated in the same second.
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     # ---- Per-checkpoint workflow -------------------------------------------
@@ -223,6 +224,15 @@ class Checkpoint(Base):
     )
 
 
+class CheckpointUploadMode(Base):
+    """The first media type this volunteer successfully stored at this checkpoint."""
+
+    __tablename__ = "checkpoint_upload_modes"
+    checkpoint_id: Mapped[int] = mapped_column(ForeignKey("checkpoints.id", ondelete="CASCADE"), primary_key=True)
+    volunteer_id: Mapped[int] = mapped_column(ForeignKey("volunteer_accounts.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8))
+
+
 class Photo(Base):
     __tablename__ = "photos"
     __table_args__ = (
@@ -235,6 +245,8 @@ class Photo(Base):
     checkpoint_id: Mapped[int | None] = mapped_column(
         ForeignKey("checkpoints.id", ondelete="SET NULL"), index=True
     )
+    source_video_id: Mapped[int | None] = mapped_column(ForeignKey("source_videos.id", ondelete="SET NULL"))
+    frame_index: Mapped[int | None] = mapped_column(Integer)
     session_id: Mapped[str | None] = mapped_column(String(64), index=True)
     volunteer_id: Mapped[int | None] = mapped_column(Integer, index=True)
     assignment_id: Mapped[int | None] = mapped_column(Integer, index=True)
@@ -385,3 +397,22 @@ class TrainingBlock(Base):
 
     run: Mapped["TrainingRun"] = relationship(back_populates="blocks")
     checkpoint: Mapped["Checkpoint | None"] = relationship()
+
+class SourceVideo(Base):
+    __tablename__ = "source_videos"
+    __table_args__ = (UniqueConstraint("checkpoint_id", "volunteer_id", "sha256"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    checkpoint_id: Mapped[int] = mapped_column(ForeignKey("checkpoints.id", ondelete="CASCADE"), index=True)
+    volunteer_id: Mapped[int] = mapped_column(Integer)
+    nickname: Mapped[str | None] = mapped_column(String(64))
+    original_filename: Mapped[str] = mapped_column(String(255))
+    stored_path: Mapped[str] = mapped_column(String(512))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="queued", index=True)
+    frame_count: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    replaced_by_id: Mapped[int | None] = mapped_column(Integer)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import hmac
+import math
 import threading
-import time
+from time import monotonic
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select, delete
@@ -23,9 +24,8 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 # ---------------------------------------------------------------- rate limiting
 #
-# The default admin password is public in this repo, so brute force has to be
-# blocked. An in-memory counter is enough for a single-process deployment and
-# resets when the server restarts — not worth Redis.
+# Identified accounts have independent limits, including on a shared campus IP.
+# An in-memory counter is sufficient for this single-process deployment.
 _failures: dict[str, list[float]] = {}
 _failures_lock = threading.Lock()
 
@@ -44,29 +44,30 @@ def _prune_locked(now: float) -> None:
             del _failures[key]
 
 
-def _reject_if_locked(key: str) -> None:
-    now = time.time()
+def _check_login_limit(key: str, *, success: bool | None = None, resolved_key: str | None = None) -> None:
+    """Check before an expensive password hash, or atomically apply its outcome.
+
+    Password-only admin clients identify their account only after verification.
+    Both their source limit and the resolved account limit must allow the login.
+    """
     with _failures_lock:
+        now = monotonic()
         _prune_locked(now)
-        recent = _failures.get(key, [])
-        if len(recent) >= config.LOGIN_MAX_FAILURES:
-            retry_after = int(config.LOGIN_LOCKOUT_SECONDS - (now - recent[-1])) + 1
-            retry_after = max(retry_after, 1)
-            raise HTTPException(
-                status.HTTP_429_TOO_MANY_REQUESTS,
-                f"密码错误次数过多，请 {retry_after} 秒后再试",
-                headers={"Retry-After": str(retry_after)},
-            )
-
-
-def _record_failure(key: str) -> None:
-    with _failures_lock:
-        _failures.setdefault(key, []).append(time.time())
-
-
-def _clear_failures(key: str) -> None:
-    with _failures_lock:
-        _failures.pop(key, None)
+        keys = (key, resolved_key) if resolved_key is not None else (key,)
+        for candidate in keys:
+            recent = _failures.get(candidate, [])
+            if recent and len(recent) >= config.LOGIN_MAX_FAILURES:
+                retry_after = math.ceil(recent[0] + config.LOGIN_LOCKOUT_SECONDS - now)
+                raise HTTPException(
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    f"密码错误次数过多，请 {retry_after} 秒后再试",
+                    headers={"Retry-After": str(retry_after)},
+                )
+        if success is False:
+            _failures.setdefault(key, []).append(now)
+        elif success:
+            for candidate in keys:
+                _failures.pop(candidate, None)
 
 
 def _to_out(session: AuthSession, task_name: str | None = None) -> SessionOut:
@@ -103,13 +104,13 @@ def admin_login(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> SessionOut:
-    key = _client_key(request)
-    _reject_if_locked(key)
+    key = f"admin:{payload.admin_id}" if payload.admin_id is not None else f"admin-legacy:{_client_key(request)}"
+    _check_login_limit(key)
     admin_id = _verify_admin(db, payload.admin_id, payload.password)
+    resolved_key = f"admin:{admin_id}" if payload.admin_id is None and admin_id is not None else None
+    _check_login_limit(key, success=admin_id is not None, resolved_key=resolved_key)
     if admin_id is None:
-        _record_failure(key)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "管理员编号或密码不正确")
-    _clear_failures(key)
     session = create_session(db, role="admin", nickname=f"管理员 {admin_id:03d}", admin_id=admin_id)
     return _to_out(session)
 
@@ -178,13 +179,14 @@ def register_volunteer(payload: VolunteerCredentials, db: OrmSession = Depends(g
 
 @router.post('/volunteer/login', response_model=SessionOut)
 def login_volunteer(payload: VolunteerCredentials, request: Request, db: OrmSession = Depends(get_db)):
-    key = _client_key(request)
-    _reject_if_locked(key)
     account = db.execute(select(VolunteerAccount).where(VolunteerAccount.active_username == payload.username)).scalar_one_or_none()
-    if account is None or not hmac.compare_digest(account.password.encode(), payload.password.encode()):
-        _record_failure(key)
+    # Unknown names share a separate source limit so they cannot create an
+    # unbounded collection of counters or consume a registered account's quota.
+    key = f"volunteer:{account.id}" if account is not None else f"volunteer-unknown:{_client_key(request)}"
+    valid = account is not None and hmac.compare_digest(account.password.encode(), payload.password.encode())
+    _check_login_limit(key, success=valid)
+    if not valid:
         raise HTTPException(401, '用户名或密码不正确')
-    _clear_failures(key)
     return _to_out(create_session(db, role='volunteer', nickname=account.username, volunteer_id=account.id))
 
 

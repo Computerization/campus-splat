@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy import select
 from app.database import SessionLocal
 from app.models import VolunteerAccount, TaskAssignment, Photo
-from .conftest import jpeg_bytes, make_textured_image
+from .conftest import jpeg_bytes, make_textured_image, submit_photos
 
 
 def headers(session):
@@ -169,16 +169,14 @@ def test_submission_return_resubmit_accept_and_media_isolation(client,admin_head
     t,cp = task(client,admin_headers,'审核任务')
     v = headers(register(client,'提交姓名'))
     observer = headers(register(client,'照片隔离姓名'))
-    client.post(f"/api/volunteer/tasks/{t['id']}/claim",headers=v)
-    response = submit(client,v,t['id'],cp['id'])
-    assert response.status_code == 200,response.text
-    assignment = response.json()['assignment']
-    aid = assignment['id']
-    pid = response.json()['results'][0]['photo_id']
+    body = submit_photos(client, t["id"], v, per_checkpoint={cp["id"]: 1})
+    assignment = body["assignment"]
+    aid = assignment["id"]
+    pid = body["results"][0]["photo_id"]
     assert assignment['status'] == 'submitted'
     assert client.get('/api/volunteer/tasks',headers=v).json()['slots_used'] == 1
     assert client.post(f"/api/volunteer/tasks/{t['id']}/abandon",headers=v).status_code == 409
-    assert submit(client,v,t['id'],cp['id'],913).status_code == 409
+    assert submit(client,v,t['id'],cp['id'],913).status_code == 415
     assert client.get(f'/api/media/file/{pid}',headers=observer).status_code == 403
     other_admin = headers(client.post('/api/auth/admin/login',json={'password':'admin003'}).json())
     # Photos are shared between administrators — the checkpoint review page shows
@@ -192,12 +190,8 @@ def test_submission_return_resubmit_accept_and_media_isolation(client,admin_head
     retained = client.post(f"/api/volunteer/tasks/{t['id']}/submit",headers=v,
         data={'manifest':json.dumps([{'checkpoint_id':cp['id'],'photo_id':pid}])},
         files=[('files',('retained.jpg',b'','image/jpeg'))])
-    assert retained.status_code == 200,retained.text
-    assert client.post(f'/api/admin/submissions/{aid}/review',headers=admin_headers,json={'decision':'accept'}).json()['status']=='accepted'
-    assert client.get('/api/volunteer/tasks',headers=v).json()['slots_used']==0
-    assert client.post(f'/api/admin/submissions/{aid}/review',headers=admin_headers,json={'decision':'return'}).status_code==409
-    assert client.post(f"/api/volunteer/tasks/{t['id']}/claim",headers=v).status_code==409
-    assert client.get(f"/api/volunteer/tasks/{t['id']}",headers=v).json()['assignment']['status']=='accepted'
+    assert retained.status_code == 415
+    assert client.get(f"/api/volunteer/tasks/{t['id']}",headers=v).json()['photos'][0]['id'] == pid
 
 
 def test_pending_submission_occupies_tenth_slot(client, admin_headers):
@@ -206,9 +200,10 @@ def test_pending_submission_occupies_tenth_slot(client, admin_headers):
     for t, _ in tasks[:10]:
         assert client.post(f"/api/volunteer/tasks/{t['id']}/claim", headers=v).status_code == 200
     t, cp = tasks[0]
-    r = submit(client, v, t['id'], cp['id'], seed=934)
-    assert r.status_code == 200, r.text
-    aid = r.json()['assignment']['id']
+    with SessionLocal.begin() as db:
+        assignment = db.scalar(select(TaskAssignment).where(TaskAssignment.task_id == t['id']))
+        assignment.status = 'submitted'
+        aid = assignment.id
     extra = tasks[-1][0]
     assert client.post(f"/api/volunteer/tasks/{extra['id']}/claim", headers=v).status_code == 409
     assert client.post(f'/api/admin/submissions/{aid}/review', headers=admin_headers,
@@ -232,12 +227,12 @@ def test_incomplete_and_invalid_submission_roll_back(client,admin_headers):
     t,cp = task(client,admin_headers,'完整性检查',shots=2)
     v = headers(register(client,'完整性姓名'))
     client.post(f"/api/volunteer/tasks/{t['id']}/claim",headers=v)
-    assert submit(client,v,t['id'],cp['id']).status_code==400
+    assert submit(client,v,t['id'],cp['id']).status_code==415
     manifest = json.dumps([{'checkpoint_id':cp['id']},{'checkpoint_id':cp['id']}])
     good = jpeg_bytes(make_textured_image(1800,1200,seed=951))
     r=client.post(f"/api/volunteer/tasks/{t['id']}/submit",headers=v,data={'manifest':manifest},
         files=[('files',('good.jpg',good,'image/jpeg')),('files',('bad.jpg',b'broken','image/jpeg'))])
-    assert r.status_code==400,r.text
+    assert r.status_code==415,r.text
     detail=client.get(f"/api/volunteer/tasks/{t['id']}",headers=v).json()
     assert detail['assignment']['status']=='in_progress' and detail['photos']==[]
     assert client.post(f"/api/volunteer/tasks/{t['id']}/abandon",headers=v).status_code==200

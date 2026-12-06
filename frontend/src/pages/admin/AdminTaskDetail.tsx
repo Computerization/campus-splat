@@ -24,6 +24,8 @@ import type { CheckpointProgress, Photo } from '../../types'
 interface CheckpointForm {
   id?: number
   name: string
+  building: string
+  floor: string
   room: string
   // Dimensions are kept as strings so the inputs can hold "" or "8.5"
   length_m: string
@@ -35,6 +37,8 @@ interface CheckpointForm {
 
 const EMPTY_CP: CheckpointForm = {
   name: '',
+  building: '',
+  floor: '',
   room: '',
   length_m: '',
   width_m: '',
@@ -72,8 +76,7 @@ function suggestShotCount(length: string, width: string, height: string): number
   if (l === null || w === null || h === null) return null
   const surface = 2 * (l * w + l * h + w * h)
   const shots = Math.ceil(surface / COVERAGE_M2_PER_SHOT)
-  // The backend caps shot_count at 64
-  return Math.max(MIN_SUGGESTED_SHOTS, Math.min(64, shots))
+  return Math.max(MIN_SUGGESTED_SHOTS, shots)
 }
 
 export default function AdminTaskDetail() {
@@ -126,7 +129,9 @@ export default function AdminTaskDetail() {
     setFormError(null)
     const payload = {
       name: cpForm.name.trim(),
-      room: cpForm.room.trim() || undefined,
+      building: cpForm.building.trim() || null,
+      floor: cpForm.floor.trim() || null,
+      room: cpForm.room.trim() || null,
       length_m: parsePositive(cpForm.length_m) ?? undefined,
       width_m: parsePositive(cpForm.width_m) ?? undefined,
       room_height_m: parsePositive(cpForm.room_height_m) ?? undefined,
@@ -251,7 +256,7 @@ export default function AdminTaskDetail() {
             <CopyButton text={shareLink} label={t('common.copyShareLink')} />
           </div>
           <p className="hint" style={{ marginTop: 8 }}>
-            {t('admin.detail.shareHint', { link: shareLink.replace(/^https?:\/\//, '') })}
+            {t('admin.detail.shareHint')}
           </p>
         </Card>
 
@@ -375,7 +380,7 @@ export default function AdminTaskDetail() {
                         <div className="small muted mono">uploads/{task.task.folder ?? '…'}/{cp.folder}</div>
                       )}
                     </td>
-                    <td className="small">{cp.room || '—'}</td>
+                    <td className="small">{[cp.building, cp.floor, cp.room].filter(Boolean).join(' · ') || '—'}</td>
                     <td>
                       <ProgressBar
                         value={Math.min(100, (cp.uploaded_usable / Math.max(1, cp.shot_count)) * 100)}
@@ -409,6 +414,8 @@ export default function AdminTaskDetail() {
                             setCpForm({
                               id: cp.id,
                               name: cp.name,
+                              building: cp.building ?? '',
+                              floor: cp.floor ?? '',
                               room: cp.room ?? '',
                               length_m: cp.length_m !== null ? String(cp.length_m) : '',
                               width_m: cp.width_m !== null ? String(cp.width_m) : '',
@@ -504,6 +511,12 @@ export default function AdminTaskDetail() {
               />
               <span className="hint">{t('admin.cp.nameHint')}</span>
             </label>
+            {(['building', 'floor'] as const).map(field => (
+              <label className="field" key={field}>
+                <span>{t(`admin.cp.${field}`)}</span>
+                <input type="text" value={cpForm[field]} onChange={event => setCpForm({ ...cpForm, [field]: event.target.value })} />
+              </label>
+            ))}
             <label className="field">
               <span>{t('admin.cp.room')}</span>
               <input
@@ -560,7 +573,6 @@ export default function AdminTaskDetail() {
                 <input
                   type="number"
                   min={1}
-                  max={64}
                   value={cpForm.shot_count}
                   onChange={(event) =>
                     setCpForm({ ...cpForm, shot_count: Number(event.target.value) || 1 })
@@ -706,20 +718,27 @@ function parseBulk(text: string) {
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => {
-      // 点位名|位置|长x宽x高  (an optional 4th column overrides the shot count)
-      const [name, place, size, shots] = line.split('|').map((part) => part.trim())
+      const parts = line.split('|').map(part => part.trim())
+      // Legacy rows contain name | room | dimensions | shots.
+      // Five columns (including empty ones) identify a structured location.
+      const located = parts.length >= 5
+      const [name] = parts
+      const place = located ? parts[3] : parts[1]
+      const size = located ? parts[5] : parts[2]
+      const shots = located ? parts[4] : parts[3]
       const [length, width, height] = parseSize(size)
       const typed = Number(shots)
       return {
         name: name ?? '',
+        building: located ? parts[1] || undefined : undefined,
+        floor: located ? parts[2] || undefined : undefined,
         room: place || undefined,
         length_m: length ?? undefined,
         width_m: width ?? undefined,
         room_height_m: height ?? undefined,
         // No shot count column any more — the server derives it from the size
         // (services/shots.py). Send one only when the admin typed it.
-        shot_count:
-          Number.isFinite(typed) && typed > 0 ? Math.min(64, Math.round(typed)) : undefined,
+        shot_count: Number.isFinite(typed) && typed > 0 ? Math.round(typed) : undefined,
       }
     })
     .filter((item) => item.name.length > 0)

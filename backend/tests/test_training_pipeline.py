@@ -39,25 +39,23 @@ def _create_task_with_photos(
         for cp_name in checkpoint_names
     ]
 
-    joined = client.post('/api/auth/volunteer/register', json={
-        'username': f'训练同学{task["id"]}', 'password':'shared'}).json()
-    headers = {'Authorization': f'Bearer {joined["token"]}'}
-    client.post(f'/api/volunteer/tasks/{task["id"]}/claim', headers=headers)
-    seed = abs(hash(name)) % 5000
-    files = []
-    manifest = []
-    for checkpoint in checkpoints:
-        for index in range(photos_each):
-            seed += 13
-            manifest.append({'checkpoint_id':checkpoint['id']})
-            files.append(('files',(f'p{seed}.jpg',jpeg_bytes(make_textured_image(2000,1500,seed=seed),quality=80),'image/jpeg')))
-    response = client.post(f'/api/volunteer/tasks/{task["id"]}/submit', headers=headers,
-        data={'manifest':json.dumps(manifest)}, files=files)
-    assert response.status_code == 200, response.text
-    assignment_id = response.json()['assignment']['id']
-    accepted = client.post(f'/api/admin/submissions/{assignment_id}/review', headers=admin_headers,
-        json={'decision':'accept'})
-    assert accepted.status_code == 200, accepted.text
+    # Exercise the training consumer independently of video decoding and review.
+    import hashlib
+    from app.models import Checkpoint
+    with SessionLocal.begin() as db:
+        for checkpoint in checkpoints:
+            db.get(Checkpoint, checkpoint["id"]).review_status = "approved"
+            for index in range(photos_each):
+                seed = checkpoint["id"] * 100 + index
+                image = jpeg_bytes(make_textured_image(80, 60, seed=seed))
+                path = Path("uploads") / str(task["id"]) / f"p{seed}.jpg"
+                dest = config.DATA_DIR / path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(image)
+                db.add(Photo(task_id=task["id"], checkpoint_id=checkpoint["id"],
+                             original_filename=path.name, stored_path=path.as_posix(),
+                             sha256=hashlib.sha256(image).hexdigest(), size_bytes=len(image),
+                             width=80, height=60, status="ok"))
     return task, checkpoints
 
 
@@ -502,9 +500,273 @@ def test_block_plan_keeps_small_checkpoints_whole():
     assert all(block.part_total == 1 for block in blocks)
 
 
+def test_joint_training_shares_one_scene_per_room_and_limits_unassigned_photos():
+    rows = [(_photo(i, 1), "Room A") for i in range(26)]
+    rows += [(_photo(i, 2), "Room B") for i in range(26, 58)]
+    rows += [(_photo(i, None), None) for i in range(58, 84)]
+    blocks = build_block_plan(rows, 20, joint_checkpoint=True)
+    assert [(b.checkpoint_id, len(b.photos)) for b in blocks] == [(1, 26), (2, 32), (None, 20), (None, 6)]
+    assert [p.id for b in blocks for p in b.photos] == list(range(84))
+
+
+def test_overlapping_checkpoints_share_a_single_training_model(client, admin_headers):
+    task, _ = _create_task_with_photos(client, admin_headers, name=f"双路线 {time.time()}",
+                                       checkpoint_names=["路线A", "路线B"], photos_each=3)
+    with SessionLocal() as db:
+        photos = db.query(Photo).filter_by(task_id=task["id"]).order_by(Photo.id).all()
+        for index, photo in enumerate(photos):
+            photo.original_filename = f"walk_frame_{index:09}.jpg"
+        db.commit()
+    params = {"joint_task": True, "toolchain": "gsplat", "gsplat_strategy": "mcmc", "video_frame_limit": 2}
+    pre = client.get("/api/admin/training/preflight", headers=admin_headers,
+                     params={"task_id": task["id"], **params}).json()
+    assert pre["available_photo_count"] == 6
+    assert pre["photo_count"] == 4
+    assert [b["photo_count"] for b in pre["blocks"]] == [4]
+    response = client.post("/api/admin/training", headers=admin_headers, json={"task_id": task["id"], "params": params})
+    run = _wait_for_run(client, admin_headers, response.json()["id"])
+    assert run["status"] == "succeeded"
+    manifest = json.loads((config.DATA_DIR / run["output_path"] / "manifest.json").read_text(encoding="utf-8"))
+    coverage = manifest["blocks"][0]["sfm"]["checkpoint_coverage"]
+    assert list(coverage.values()) == [{"input": 2, "registered": 2}] * 2
+    assert run["params"]["gsplat_strategy"] == "mcmc"
+
+
+def test_joint_pose_reuse_matches_registered_still_usable_photo_ids(client, admin_headers):
+    task, _ = _create_task_with_photos(client, admin_headers, name=f"联合建模 {time.time()}",
+                                       checkpoint_names=["机房"], photos_each=4)
+    url = "/api/admin/training"
+    response = client.post(url, headers=admin_headers, json={"task_id": task["id"]})
+    source = _wait_for_run(client, admin_headers, response.json()["id"])
+    output = config.DATA_DIR / source["output_path"]
+    photos = json.loads((output.parent / "plan.json").read_text(encoding="utf-8"))["photos"]
+    # Frame 1 lacks a pose; frame 2 fails a later quality review.
+    splat.write_mock_colmap_model(output / "sparse_txt", [
+        (photos[i]["file"], (float(i), 0., 0.)) for i in (0, 2, 3)
+    ])
+    with SessionLocal() as db:
+        db.get(Photo, photos[2]["id"]).status = "rejected"
+        db.commit()
+    request = {"task_id": task["id"], "reuse_run_id": source["id"], "joint_checkpoint": True}
+    preflight = client.get(f"{url}/preflight", params=request, headers=admin_headers).json()
+    assert preflight["photo_count"] == 2 and len(preflight["blocks"]) == 1
+    assert source["id"] in [s["id"] for s in preflight["pose_sources"]]
+    other_task = client.post("/api/admin/tasks", json={"name": f"其他楼 {time.time()}"}, headers=admin_headers).json()
+    wrong_source = client.post(url, json={"task_id": other_task["id"], "reuse_run_id": source["id"]}, headers=admin_headers)
+    assert wrong_source.status_code == 400
+    response = client.post(url, headers=admin_headers, json={
+        "task_id": task["id"], "reuse_run_id": source["id"], "params": {"joint_checkpoint": True}
+    })
+    assert response.status_code == 201, response.text
+    result = _wait_for_run(client, admin_headers, response.json()["id"])
+    assert result["status"] == "succeeded", result["message"]
+    new_output = config.DATA_DIR / result["output_path"]
+    new_plan = json.loads((new_output.parent / "plan.json").read_text(encoding="utf-8"))
+    assert [(p["id"], p["file"]) for p in new_plan["photos"]] == [(photos[i]["id"], photos[i]["file"]) for i in (0, 3)]
+    assert splat.camera_centers(new_output / "blocks/b000/sparse")[Path(photos[3]["file"]).name] == [3., 0., 0.]
+
+
+    with SessionLocal() as db:
+        db.get(Photo, photos[3]["id"]).duplicate_of = photos[0]["id"]
+        db.commit()
+    request.update(use_source_registered=True, toolchain="ooobrush", video_frame_limit=1)
+    check = client.get(f"{url}/preflight", params=request, headers=admin_headers)
+    assert check.status_code == 200, check.text
+    assert check.json()["photo_count"] == 3
+    response = client.post(url, headers=admin_headers, json={
+        "task_id": task["id"], "reuse_run_id": source["id"],
+        "params": {"use_source_registered": True, "joint_checkpoint": True, "toolchain": "ooobrush"}
+    })
+    assert response.status_code == 201, response.text
+    explicit = _wait_for_run(client, admin_headers, response.json()["id"])
+    assert explicit["status"] == "succeeded", explicit["message"]
+    output = config.DATA_DIR / explicit["output_path"]
+    included = json.loads((output.parent / "plan.json").read_text(encoding="utf-8"))["photos"]
+    assert [(p["id"], p["file"]) for p in included] == [(photos[i]["id"], photos[i]["file"]) for i in (0, 2, 3)]
+    with SessionLocal() as db:
+        failed = db.get(TrainingBlock, explicit["blocks"][0]["id"])
+        failed.status = "failed"
+        db.commit()
+    retried = client.post(f"{url}/blocks/{explicit['blocks'][0]['id']}/retry", headers=admin_headers)
+    assert retried.status_code == 201, retried.text
+    retry = _wait_for_run(client, admin_headers, retried.json()["id"])
+    assert retry["status"] == "succeeded", retry["message"]
+    assert retry["reuse_run_id"] == source["id"]
+    assert retry["blocks"][0]["photo_count"] == 3
+
+
 def test_normalize_params_merges_defaults_and_drops_unknown_keys():
     merged = normalize_params({"iterations": 5000, "toolchain": "gsplat", "nonsense": 1})
     assert merged["iterations"] == 5000
     assert merged["toolchain"] == "gsplat"
     assert "nonsense" not in merged
     assert merged["block_max_photos"] == config.TRAINING_DEFAULTS["block_max_photos"]
+
+
+@pytest.mark.parametrize("after_queue", [False, True], ids=["before-planning", "after-queue"])
+def test_exact_source_fails_on_missing_record_and_original(client, admin_headers, monkeypatch, after_queue):
+    from app.services.training import manager
+
+    task, _ = _create_task_with_photos(client, admin_headers, name=f"Exact source {time.time()}",
+                                       checkpoint_names=["A"], photos_each=3)
+    url = "/api/admin/training"
+    response = client.post(url, headers=admin_headers, json={"task_id": task["id"]})
+    source = _wait_for_run(client, admin_headers, response.json()["id"])
+    photos = json.loads((config.DATA_DIR / source["output_path"]).parent.joinpath("plan.json").read_text(
+        encoding="utf-8"))["photos"]
+    assert len(photos) == 3
+    def remove_inputs():
+        with SessionLocal() as db:
+            db.delete(db.get(Photo, photos[0]["id"]))
+            (config.DATA_DIR / db.get(Photo, photos[1]["id"]).stored_path).unlink()
+            db.commit()
+
+    request = {"task_id": task["id"], "reuse_run_id": source["id"]}
+    params = {"use_source_registered": True}
+    if after_queue:
+        launch = manager._launch
+        def launch_after_deletion(run_id):
+            remove_inputs()
+            launch(run_id)
+        monkeypatch.setattr(manager, "_launch", launch_after_deletion)
+        result = client.post(url, headers=admin_headers, json={**request, "params": params})
+        assert result.status_code == 201, result.text
+        run = _wait_for_run(client, admin_headers, result.json()["id"])
+        assert run["status"] == "failed" and run["started_at"] is None
+        messages = [run["message"]]
+    else:
+        remove_inputs()
+        check = client.get(url + "/preflight", headers=admin_headers, params={**request, **params})
+        create = client.post(url, headers=admin_headers, json={**request, "params": params})
+        assert check.status_code >= 400 and create.status_code == 400
+        messages = [check.json()["detail"], create.json()["detail"]]
+        ordinary = client.get(url + "/preflight", headers=admin_headers, params=request)
+        assert ordinary.status_code == 200
+    for message in messages:
+        assert "缺少 2 张" in message
+        for photo in photos[:2]:
+            assert f"#{photo['id']}" in message and photo["file"] in message
+
+
+def test_review_media_restricts_registration_run_and_authentication(client, admin_headers):
+    from app.models import TrainingRun
+    from .conftest import register_volunteer
+
+    with SessionLocal() as db:
+        runs = [TrainingRun(name=f"Review {i}", status="succeeded") for i in range(2)]
+        db.add_all(runs)
+        db.flush()
+        for run in runs:
+            run.output_path = f"training/review-{run.id}/output"
+            root = config.DATA_DIR / run.output_path
+            (root / "review").mkdir(parents=True)
+            (root / "review/motion.mp4").write_bytes(b"test-video-data")
+        first, other = runs
+        entry = {"kind": "comparison_video", "name": "motion.mp4", "path": "review/motion.mp4"}
+        # Even a matching forged DB + disk record cannot address the other run.
+        escape = {"kind": "comparison_image", "name": "private.png",
+                  "path": f"../../review-{other.id}/output/private.png"}
+        (config.DATA_DIR / other.output_path / "private.png").write_bytes(b"cross-run")
+        unknown = {"kind": "validation_image", "name": "unknown.jpg", "path": "review/unknown.jpg"}
+        entries = [entry, escape]
+        first.artifacts = [dict(a, path=f"{first.output_path}/{a['path']}") for a in [*entries, unknown]]
+        (config.DATA_DIR / first.output_path / "manifest.json").write_text(json.dumps({"artifacts": entries}))
+        db.commit()
+        first_id, other_id = first.id, other.id
+
+    base = f"/api/admin/training/{first_id}"
+    url = base + "/review-media/motion.mp4"
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=register_volunteer(client)).status_code == 403
+    token = admin_headers["Authorization"].split()[1]
+    media = client.get(url, params={"token": token}, headers={"Range": "bytes=0-3"})
+    assert media.status_code == 206 and media.content == b"test"
+    assert media.headers["content-type"] == "video/mp4"
+    details = client.get(base, headers=admin_headers).json()["artifacts"]
+    assert [a.get("review_filename") for a in details] == ["motion.mp4", None, None]
+    for missing in ("private.png", "unknown.jpg", "manifest.json"):
+        assert client.get(f"{base}/review-media/{missing}", headers=admin_headers).status_code == 404
+    assert client.get(f"/api/admin/training/{other_id}/review-media/motion.mp4", headers=admin_headers).status_code == 404
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_production_recipe_freezes_full_frame_plan_and_dispatches_both_stages(client, admin_headers, tmp_path, monkeypatch, explicit):
+    from .test_toolchain import rt
+    from app.services import toolchain
+
+    task, _ = _create_task_with_photos(client, admin_headers, name=f"Production {time.time()}",
+                                       checkpoint_names=["Room"], photos_each=3)
+    request = {"task_id": task["id"], "params": {"recipe": "brush_detail", "video_frame_limit": 1,
+                                                 "toolchain": "gsplat", "iterations": 2000}}
+    if not explicit:
+        request.pop("params")
+    preflight = client.get("/api/admin/training/preflight", params={"task_id": task["id"]}, headers=admin_headers).json()
+    assert (preflight["recipe"], preflight["toolchain"], preflight["base_steps"], preflight["refinement_steps"]) == (
+        "brush_detail", "ooobrush", 100000, 10000)
+    created = client.post("/api/admin/training", json=request, headers=admin_headers)
+    assert created.status_code == 201, created.text
+    result = _wait_for_run(client, admin_headers, created.json()["id"])
+    assert result["status"] == "succeeded", result["message"]
+    work = (config.DATA_DIR / result["output_path"]).parent
+    plan = json.loads((work / "plan.json").read_text(encoding="utf-8"))
+    assert plan["params"]["video_frame_limit"] == 0 and plan["params"]["iterations"] == 100000
+    assert plan["params"]["joint_checkpoint"] and not plan["params"]["joint_task"]
+    assert len(plan["photos"]) == 3
+    worker = rt.Pipeline(plan, work / "input", tmp_path, mock=False)
+    block = worker.blocks[0]
+    dense = worker._block_dir(block["key"]) / "dense"
+    commands = []
+    monkeypatch.setattr(toolchain, "diagnose", lambda *args, **kwargs: [])
+    monkeypatch.setattr(toolchain, "template_for", lambda chain: "brush.exe" if chain == "ooobrush" else "gsplat-python.exe trainer.py")
+    monkeypatch.setattr(worker, "_run_tool", lambda args, **kwargs: commands.append(args))
+    worker._real_block_training(0, block, dense)
+    base, detail = commands
+    assert base[1].endswith("train_ooobrush.py") and base[base.index("--iterations") + 1] == "100000"
+    assert detail[0] == "gsplat-python.exe" and detail[1].endswith("train.py")
+    assert detail[detail.index("--steps") + 1] == "10000"
+    assert Path(detail[detail.index("--source") + 1]) == dense.parent / "gs_model/ply/point_cloud_99999.ply"
+    assert Path(detail[detail.index("--high") + 1]) == dense.parent / "dense_detail"
+    assert Path(detail[detail.index("--originals") + 1]) == work / "input"
+    final = Path(detail[detail.index("--out") + 1]) / "point_cloud_10000.ply"
+    assert worker._find_ply(dense.parent) is None
+    final.parent.mkdir(parents=True)
+    final.touch()
+    assert worker._find_ply(dense.parent) == final
+
+
+def test_video_id_keeps_identically_named_phone_clips_and_lenses_separate():
+    from app.services.training import camera_group, input_photo_name, select_video_keyframes
+
+    photos = [Photo(id=index, source_video_id=clip, frame_index=frame, width=2160, height=3840,
+                    original_filename="shared.mov") for index, (clip, frame) in enumerate(
+                        [(11, 1), (11, 2), (12, 1), (12, 2), (13, 1)], start=1)]
+    assert [camera_group(photo) for photo in photos] == ["Video_11", "Video_11", "Video_12", "Video_12", "Video_13"]
+    assert input_photo_name(photos[1], 8) == "Video_11/000000002_000008.jpg"
+    rows = [(photo, None) for photo in photos]
+    assert select_video_keyframes(rows, 0) == rows
+    assert [p.source_video_id for p, _ in select_video_keyframes(rows, 1)] == [11, 12, 13]
+
+def test_video_processing_blocks_training_until_reviewed_frames_are_ready(client, admin_headers):
+    from app.models import Checkpoint, SourceVideo
+
+    task, checkpoints = _create_task_with_photos(client, admin_headers, name=f"Video readiness {time.time()}",
+                                                  checkpoint_names=["Ready", "Pending"], photos_each=1)
+    with SessionLocal.begin() as db:
+        clips = []
+        for checkpoint in checkpoints:
+            clip = SourceVideo(task_id=task["id"], checkpoint_id=checkpoint["id"], original_filename="same.mov",
+                               volunteer_id=999, stored_path=f"test/{checkpoint['id']}.mov",
+                               sha256="0"*64, size_bytes=1, status="failed")
+            db.add(clip)
+            db.flush()
+            clips.append(clip.id)
+        db.get(Checkpoint, checkpoints[1]["id"]).review_status = "submitted"
+    base = "/api/admin/training"
+    query = {"task_id": task["id"], "recipe": "brush_detail"}
+    check = client.get(base + "/preflight", params=query, headers=admin_headers).json()
+    assert check["photo_count"] == 1 and "same.mov" in check["input_blocker"]
+    response = client.post(base, json={"task_id": task["id"]}, headers=admin_headers)
+    assert response.status_code == 400 and "same.mov" in response.json()["detail"]
+    with SessionLocal.begin() as db:
+        db.get(SourceVideo, clips[0]).status = "ready"
+    ready = client.get(base + "/preflight", params=query, headers=admin_headers).json()
+    assert ready["photo_count"] == 1 and ready["input_blocker"] is None

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api'
 import {
@@ -15,7 +15,7 @@ import {
 } from '../../components/common'
 import { Icon } from '../../components/Icon'
 import { issueLabel, useI18n } from '../../i18n'
-import type { Photo, PhotoStatus, ReviewStatus } from '../../types'
+import type { CheckpointProgress, Photo, PhotoStatus, ReviewStatus } from '../../types'
 
 const PAGE_SIZE = 60
 
@@ -23,7 +23,12 @@ export default function AdminPhotos() {
   const { t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const [taskId, setTaskId] = useState(searchParams.get('task_id') ?? '')
+  const taskId = searchParams.get('task_id') ?? ''
+  const checkpointId = taskId ? searchParams.get('checkpoint_id') ?? '' : ''
+  const [checkpoints, setCheckpoints] = useState<CheckpointProgress[]>([])
+  const [checkpointsLoading, setCheckpointsLoading] = useState(false)
+  const [checkpointsError, setCheckpointsError] = useState<unknown>(null)
+  const [checkpointRetry, setCheckpointRetry] = useState(0)
   const [status, setStatus] = useState<PhotoStatus | ''>('')
   const [duplicatesOnly, setDuplicatesOnly] = useState(false)
   const [query, setQuery] = useState('')
@@ -33,17 +38,35 @@ export default function AdminPhotos() {
 
   const { data: tasks } = useAsync(() => api.listTasks(false), [])
 
+  useEffect(() => {
+    let cancelled = false
+    setCheckpoints([])
+    setCheckpointsError(null)
+    setCheckpointsLoading(Boolean(taskId))
+    if (taskId) {
+      void api.taskDetail(Number(taskId)).then((detail) => {
+        if (!cancelled) setCheckpoints(detail.checkpoints)
+      }).catch((err: unknown) => {
+        if (!cancelled) setCheckpointsError(err)
+      }).finally(() => {
+        if (!cancelled) setCheckpointsLoading(false)
+      })
+    }
+    return () => { cancelled = true }
+  }, [taskId, checkpointRetry])
+
   const { data, error, loading, reload } = useAsync(
     () =>
       api.photos({
         task_id: taskId ? Number(taskId) : undefined,
+        checkpoint_id: checkpointId ? Number(checkpointId) : undefined,
         status: status || undefined,
         q: query || undefined,
         duplicates_only: duplicatesOnly || undefined,
         limit: PAGE_SIZE,
         offset,
       }),
-    [taskId, status, duplicatesOnly, query, offset],
+    [taskId, checkpointId, status, duplicatesOnly, query, offset],
   )
 
   function flash(text: string) {
@@ -93,9 +116,9 @@ export default function AdminPhotos() {
           <select
             value={taskId}
             onChange={(event) => {
-              setTaskId(event.target.value)
               setOffset(0)
               const next = new URLSearchParams(searchParams)
+              next.delete('checkpoint_id')
               if (event.target.value) next.set('task_id', event.target.value)
               else next.delete('task_id')
               setSearchParams(next, { replace: true })
@@ -109,6 +132,32 @@ export default function AdminPhotos() {
             ))}
           </select>
         </label>
+
+        {taskId && (
+          <label className="field">
+            <span>{t('table.checkpoint')}</span>
+            <select
+              value={checkpointId}
+              disabled={checkpointsLoading || Boolean(checkpointsError)}
+              onChange={(event) => {
+                setOffset(0)
+                const next = new URLSearchParams(searchParams)
+                if (event.target.value) next.set('checkpoint_id', event.target.value)
+                else next.delete('checkpoint_id')
+                setSearchParams(next, { replace: true })
+              }}
+            >
+              <option value="">
+                {checkpointsLoading ? t('common.loading') : t('admin.photos.allCheckpoints')}
+              </option>
+              {checkpoints.map((checkpoint) => (
+                <option key={checkpoint.id} value={checkpoint.id}>
+                  {checkpoint.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <label className="field">
           <span>{t('admin.photos.filterStatus')}</span>
@@ -152,6 +201,10 @@ export default function AdminPhotos() {
           {t('admin.photos.duplicatesOnly')}
         </label>
       </div>
+
+      {checkpointsError != null && (
+        <ErrorBox error={checkpointsError} onRetry={() => setCheckpointRetry((value) => value + 1)} />
+      )}
 
       {loading && !data ? (
         <Spinner />

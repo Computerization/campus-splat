@@ -17,8 +17,7 @@ from fastapi import HTTPException
 
 from app import config, storage
 
-from .conftest import jpeg_bytes, make_textured_image
-from .test_api import _upload
+from .conftest import jpeg_bytes, make_textured_image, seed_legacy_files
 
 
 def _photo_upload(client, admin_headers, name: str):
@@ -34,14 +33,12 @@ def _photo_upload(client, admin_headers, name: str):
         "/api/auth/volunteer/register",
         json={"username": f"维护测试{task['id']}", "password":"shared"},
     ).json()
-    response = _upload(
-        client,
-        checkpoint["id"],
-        {"Authorization": f"Bearer {join['token']}"},
-        [("files", ("a.jpg", jpeg_bytes(make_textured_image(2000, 1500, seed=91)), "image/jpeg"))],
+    rows = seed_legacy_files(
+        {"Authorization": f"Bearer {join['token']}"}, checkpoint["id"],
+        [("a.jpg", jpeg_bytes(make_textured_image(2000, 1500, seed=91)), "image/jpeg")],
     )
-    assert response.status_code == 200, response.text
-    return task, response.json()["results"][0]["photo_id"]
+    return task, rows[0]["photo_id"]
+
 
 
 # ---------------------------------------------------------------- reveal

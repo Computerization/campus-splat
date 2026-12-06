@@ -1,0 +1,408 @@
+.adm-frame {
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.adm-rail {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--sidebar-surface);
+  border-right: 1px solid var(--line);
+}
+
+.adm-brandrow {
+  padding: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.adm-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.adm-brand strong, .adm-brand small, .adm-taskname small {
+  display: block;
+}
+
+.adm-brand strong {
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.adm-brand small, .adm-taskname small, .adm-none {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.adm-toggle {
+  display: none;
+}
+
+.adm-navigation {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.adm-navigation nav {
+  padding: 5px 12px 18px;
+  overflow: auto;
+  flex: 1;
+}
+
+.adm-navigation h2 {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .045em;
+  color: var(--muted);
+  margin: 21px 9px 7px;
+}
+
+.adm-navigation nav a {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.adm-navigation nav svg {
+  flex: none;
+}
+
+.adm-navigation nav a:hover, .adm-account button:hover {
+  background: var(--surface);
+}
+
+.adm-navigation nav a.active {
+  color: var(--text);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--primary);
+}
+
+.adm-taskname, .adm-account strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.adm-none {
+  margin: 8px 10px;
+}
+
+.adm-account {
+  display: flex;
+  gap: 10px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  align-items: center;
+}
+
+.adm-account strong {
+  font-size: 13px;
+  flex: 1;
+}
+
+.adm-avatar, .adm-account button, .adm-toggle {
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+}
+
+.adm-avatar {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  background: var(--accent-soft);
+}
+
+.adm-account button, .adm-toggle {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 8px;
+  cursor: pointer;
+}
+
+.adm-account button {
+  display: inline-flex;
+}
+
+.adm-work {
+  min-width: 0;
+}
+
+.adm-toolbar {
+  min-height: 62px;
+  padding: 10px clamp(16px, 3vw, 40px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.adm-path, .adm-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.adm-path {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.adm-path strong {
+  font-weight: 550;
+  color: var(--text);
+}
+
+.adm-path i {
+  font-style: normal;
+}
+
+.adm-content {
+  max-width: 1680px;
+  margin: auto;
+  padding: clamp(18px, 3vw, 40px);
+}
+
+.adm-overview {
+  display: grid;
+  gap: 18px;
+}
+
+.adm-overview .page-head {
+  margin: 0 0 4px;
+}
+
+.adm-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.adm-metric {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 12px;
+  padding: clamp(14px, 2vw, 22px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.adm-metric-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.adm-metric-head svg {
+  flex: none;
+}
+
+.adm-metric strong {
+  font-weight: 650;
+  font-size: clamp(28px, 3vw, 42px);
+  line-height: 1.2;
+  letter-spacing: -.045em;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-alert {
+  color: var(--bad);
+}
+
+.adm-metric small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.adm-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  gap: 16px;
+}
+
+.adm-overview > *, .adm-panels > * {
+  min-width: 0;
+}
+
+.adm-frame :focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1080px) {
+  .adm-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+}
+
+@media (max-width: 800px) {
+  .adm-frame {
+    display: block;
+  }
+
+  .adm-rail {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .adm-brandrow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 0;
+    padding: 10px 16px;
+  }
+
+  .adm-toggle {
+    display: inline-flex;
+    gap: 7px;
+    font-size: 12px;
+  }
+
+  .adm-navigation {
+    display: none;
+  }
+
+  .adm-navigation.is-open {
+    display: flex;
+    border-top: 1px solid var(--line);
+  }
+
+  .adm-navigation nav {
+    max-height: 50dvh;
+  }
+
+  .adm-toolbar {
+    min-height: 48px;
+    padding: 8px 16px;
+  }
+
+  .adm-content {
+    padding: 18px 14px;
+  }
+
+}
+
+@media (max-width: 520px) {
+  .adm-path span, .adm-path i {
+    display: none;
+  }
+
+  .adm-path, .adm-controls {
+    gap: 5px;
+  }
+
+  .adm-metrics, .adm-panels, .adm-overview {
+    gap: 10px;
+  }
+
+}
+
+.adm-operations {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.adm-chart {
+  --adm-progress: color-mix(in srgb, var(--primary) 50%, var(--surface));
+}
+
+.adm-chart-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(16px, 2vw, 28px);
+}
+
+.adm-ring {
+  width: clamp(110px, 10vw, 148px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.adm-ring > div {
+  width: 76%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+}
+
+.adm-ring strong {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.adm-ring span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.adm-legend {
+  flex: 1 1 130px;
+  margin: 0;
+}
+
+.adm-legend > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.adm-legend dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.adm-legend dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

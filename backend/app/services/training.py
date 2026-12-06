@@ -19,8 +19,10 @@ so any toolchain can be plugged in without touching the backend.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -30,14 +32,14 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session as OrmSession
 
 from PIL import Image
 
 from .. import config
 from ..database import SessionLocal
-from ..models import Checkpoint, Photo, Task, TrainingBlock, TrainingRun, utcnow
+from ..models import Checkpoint, Photo, SourceVideo, Task, TrainingBlock, TrainingRun, utcnow
 from . import naming, splat, toolchain
 from .stats import USABLE_STATUSES
 
@@ -63,8 +65,8 @@ class PlannedBlock:
 # ---------------------------------------------------------------- planning
 
 
-def collect_usable_photos(db: OrmSession, task_id: int | None) -> list[tuple[Photo, str | None]]:
-    """Usable photos (plus their checkpoint name), ordered for block planning.
+def _ordered_photos(db: OrmSession, task_id: int | None, *, usable_only: bool) -> list[tuple[Photo, str | None]]:
+    """Photos and checkpoint names ordered for block planning.
 
     Ordering is by checkpoint first — the checkpoint order the admin arranged,
     unassigned photos last — so a block never mixes two rooms.
@@ -72,31 +74,42 @@ def collect_usable_photos(db: OrmSession, task_id: int | None) -> list[tuple[Pho
     query = (
         select(Photo, Checkpoint.name, Checkpoint.order_index)
         .outerjoin(Checkpoint, Photo.checkpoint_id == Checkpoint.id)
-        .where(
-            Photo.status.in_(USABLE_STATUSES),
-            Photo.duplicate_of.is_(None),
-        )
         .order_by(
             func.coalesce(Checkpoint.order_index, 10**6),
             Photo.uploaded_at,
             Photo.id,
         )
     )
+    if usable_only:
+        query = query.where(or_(
+            Photo.source_video_id.is_not(None),
+            and_(Photo.status.in_(USABLE_STATUSES), Photo.duplicate_of.is_(None)),
+        ))
     if task_id is not None:
         query = query.where(Photo.task_id == task_id)
     return [(photo, name) for photo, name, _ in db.execute(query).all()]
 
 
+def collect_usable_photos(db: OrmSession, task_id: int | None) -> list[tuple[Photo, str | None]]:
+    return _ordered_photos(db, task_id, usable_only=True)
+
+
 def build_block_plan(
     rows: list[tuple[Photo, str | None]],
     block_max_photos: int,
+    *,
+    joint_checkpoint: bool = False,
+    joint_task: bool = False,
 ) -> list[PlannedBlock]:
-    """Cut the photos of one scope into blocks.
-
-    One block per checkpoint (room / corridor / stairwell), and any checkpoint
-    bigger than ``block_max_photos`` is split further — a single block is a
-    single 3DGS run, so this is the knob that keeps it inside VRAM.
-    """
+    """Group overlapping captures into a scene at the requested scope."""
+    if joint_task:
+        if not rows:
+            return []
+        photos = [photo for photo, _ in rows]
+        if len({photo.task_id for photo in photos}) != 1:
+            raise ValueError("跨点位联合训练只支持一个任务内的素材")
+        return [PlannedBlock(key="b000", name="跨点位联合场景", checkpoint_id=None,
+                             part_index=0, part_total=1, photos=photos)]
     limit = max(20, int(block_max_photos or config.TRAINING_DEFAULTS["block_max_photos"]))
 
     grouped: dict[int | None, list[Photo]] = {}
@@ -116,9 +129,10 @@ def build_block_plan(
         label = names[checkpoint_id] or (
             f"任务 {photos[0].task_id} 未分配点位的照片" if photos else "未分配点位的照片"
         )
-        part_total = max(1, -(-len(photos) // limit))
+        chunk_size = len(photos) if joint_checkpoint and checkpoint_id is not None else limit
+        part_total = -(-len(photos) // chunk_size)
         for part_index in range(part_total):
-            chunk = photos[part_index * limit : (part_index + 1) * limit]
+            chunk = photos[part_index * chunk_size : (part_index + 1) * chunk_size]
             if not chunk:
                 continue
             name = label if part_total == 1 else f"{label}（{part_index + 1}/{part_total}）"
@@ -141,7 +155,106 @@ def normalize_params(params: dict | None) -> dict:
     for key, value in (params or {}).items():
         if key in merged and value is not None:
             merged[key] = value
+    if not params or merged["recipe"] == "brush_detail":
+        merged.update(recipe="brush_detail", toolchain="ooobrush", iterations=100_000,
+                      train_resize=1600, data_factor=1, gsplat_strategy="configured",
+                      video_frame_limit=0, joint_checkpoint=True, joint_task=False)
     return merged
+
+
+def _registered_photo_names(output: Path) -> dict[int, str]:
+    """Match stable photo IDs to the original COLMAP input paths."""
+    plan = json.loads((output.parent / "plan.json").read_text(encoding="utf-8"))
+    model = splat.reusable_text_model(output)
+    if model is None:
+        raise ValueError("来源训练缺少完整的 COLMAP 位姿文件")
+    registered = set()
+    for image_file in [model / "images.txt", *sorted((output / "pose_components").glob("*/images.txt"))]:
+        seen = set()
+        with image_file.open(encoding="utf-8") as poses:
+            for line in poses:
+                if line.startswith("#") or not line.strip():
+                    continue
+                fields = line.rstrip().split(maxsplit=9)
+                if len(fields) != 10 or next(poses, None) is None or fields[9] in seen:
+                    raise ValueError("来源训练的相机记录不完整或重复")
+                seen.add(fields[9])
+        registered.update(seen)
+    names = {}
+    allow_basename = toolchain.training_mode() == "mock"
+    for photo in plan["photos"]:
+        name = photo["file"]
+        path = Path(name)
+        if path.anchor or ".." in path.parts or not path.name:
+            raise ValueError("来源训练包含无效的图像路径")
+        # Historical mock runs stored the basename in COLMAP.
+        if name in registered or (allow_basename and path.name in registered):
+            names[photo["id"]] = name
+    if not names or len(set(names.values())) != len(names):
+        raise ValueError("来源训练的已定位图像与照片清单不匹配")
+    return names
+
+
+def _pose_source(db: OrmSession, task_id: int | None, run_id: int) -> tuple[Path, dict[int, str]]:
+    run = db.get(TrainingRun, run_id)
+    if run is None or run.task_id != task_id or not run.output_path:
+        raise ValueError("请选择当前任务中有位姿文件的训练")
+    output = config.DATA_DIR / run.output_path
+    try:
+        return output, _registered_photo_names(output)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"无法复用 #{run_id} 的位姿：{exc}") from exc
+
+
+def _require_registered_inputs(names: dict[int, str], photos: dict[int, Photo]) -> None:
+    missing = [f"#{pid} {name}" for pid, name in names.items()
+               if pid not in photos or not (config.DATA_DIR / photos[pid].stored_path).is_file()]
+    if missing:
+        raise ValueError(f"精确复用缺少 {len(missing)} 张已配准照片的记录或原图，样例：{'、'.join(missing[:3])}")
+
+
+def _training_photos(
+    db: OrmSession, task_id: int | None, reuse_run_id: int | None, *, source_registered: bool = False
+) -> list[tuple[Photo, str | None]]:
+    if reuse_run_id is None:
+        if source_registered:
+            raise ValueError("请选择已完成的来源训练以使用其已配准照片")
+        return collect_usable_photos(db, task_id)
+    source = db.get(TrainingRun, reuse_run_id)
+    if source is None or source.status != "succeeded":
+        raise ValueError("请选择已完成的来源训练")
+    _, registered = _pose_source(db, task_id, reuse_run_id)
+    rows = _ordered_photos(db, task_id, usable_only=not source_registered)
+    matched = [(photo, name) for photo, name in rows if photo.id in registered]
+    if source_registered:
+        _require_registered_inputs(registered, {photo.id: photo for photo, _ in matched})
+    if not matched:
+        raise ValueError("来源训练中已定位的照片均已删除或未通过当前质检")
+    return matched
+
+
+def _reviewed_inputs(db, task_id, rows, retry_checkpoint=None):
+    """Keep legacy photo tasks usable and freeze only reviewed video checkpoints."""
+    videos = select(SourceVideo.checkpoint_id, SourceVideo.original_filename, SourceVideo.status, Checkpoint.review_status)
+    videos = videos.join(Checkpoint, SourceVideo.checkpoint_id == Checkpoint.id).where(SourceVideo.task_id == task_id)
+    if retry_checkpoint is not None:
+        videos = videos.where(SourceVideo.checkpoint_id == retry_checkpoint)
+    sources = db.execute(videos).all()
+    if not sources:
+        return rows, None
+    video_points = {point for point, _, _, _ in sources}
+    approved = {point for point, _, _, review in sources if review == "approved"}
+    rows = [(photo, label) for photo, label in rows
+            if photo.checkpoint_id not in video_points or photo.checkpoint_id in approved]
+    blocked = [(name, state) for _, name, state, review in sources
+               if review == "approved" and state not in ("ready", "replaced")]
+    reason = None
+    if blocked:
+        sample = "、".join(f"{name} ({state})" for name, state in blocked[:3])
+        reason = f"已审核点位还有 {len(blocked)} 个原视频尚未抽帧完成，请等待或重试失败的视频：{sample}"
+    elif not approved and not rows:
+        reason = "请先审核通过需要训练的采集点位"
+    return rows, reason
 
 
 def preflight(
@@ -150,6 +263,7 @@ def preflight(
     task_id: int,
     block_max_photos: int,
     params: dict | None = None,
+    reuse_run_id: int | None = None,
 ) -> dict:
     """What the admin sees *before* committing to a run.
 
@@ -171,9 +285,19 @@ def preflight(
         data_factor=merged["data_factor"],
         mode=toolchain.training_mode(),
     )
+    if merged["gsplat_strategy"] != "configured" and toolchain.training_mode() == "real":
+        try:
+            toolchain.gsplat_strategy_template(template if chain == "gsplat" else "", merged["gsplat_strategy"])
+        except toolchain.CommandError as exc:
+            command_warnings.append(str(exc))
 
-    rows = collect_usable_photos(db, task_id)
-    blocks = build_block_plan(rows, block_max_photos)
+    rows = _training_photos(db, task_id, reuse_run_id, source_registered=merged["use_source_registered"])
+    rows, intake_warning = _reviewed_inputs(db, task_id, rows)
+    available = len(rows)
+    if not merged["use_source_registered"]:
+        rows = select_video_keyframes(rows, merged["video_frame_limit"])
+    blocks = build_block_plan(rows, block_max_photos, joint_checkpoint=merged["joint_checkpoint"],
+                              joint_task=merged["joint_task"])
     with_gps = sum(
         1 for photo, _ in rows if photo.gps_lat is not None and photo.gps_lng is not None
     )
@@ -186,11 +310,14 @@ def preflight(
     ).scalar_one()
     largest = max((len(block.photos) for block in blocks), default=0)
     budget = config.TRAINING_GAUSSIANS_PER_GB * config.TRAINING_VRAM_GB
+    estimate = splat.gaussian_estimate(largest) if largest else 0
+    if merged["toolchain"] == "ooobrush":
+        estimate = min(estimate, 1_500_000)
 
-    warnings: list[str] = []
+    warnings: list[str] = [intake_warning] if intake_warning else []
     if not rows:
         warnings.append("这个任务还没有可用的照片，先让志愿者多拍一些")
-    if checking:
+    if checking and not merged["use_source_registered"]:
         warnings.append(
             f"还有 {checking} 张照片在后台质检，这次重建用不到它们 —— "
             "等十几秒再发起，或者先到「照片审阅」看结果"
@@ -202,24 +329,38 @@ def preflight(
             "室内照片没有 GPS 是正常的。室内 → 室外这一步平台不会自动完成："
             "两次 COLMAP 之间没有共同特征，需要在 3D 预览里人工摆放（或用 ≥3 对控制点解相似变换）"
         )
-    if largest:
-        estimate = splat.gaussian_estimate(largest)
-        if estimate > budget:
-            warnings.append(
-                f"最大的块有 {largest} 张照片，估算约 {estimate / 1e6:.1f}M 高斯，"
-                f"超过 {config.TRAINING_VRAM_GB:.0f}GB 显存的容量（约 {budget / 1e6:.0f}M）："
-                + _vram_advice(chain, int(merged["data_factor"]))
-            )
+    if estimate > budget:
+        warnings.append(
+            f"最大的块有 {largest} 张照片，估算约 {estimate / 1e6:.1f}M 高斯，"
+            f"超过 {config.TRAINING_VRAM_GB:.0f}GB 显存的容量（约 {budget / 1e6:.0f}M）："
+            + _vram_advice(chain, int(merged["data_factor"]))
+        )
     if len(blocks) > 12:
         warnings.append(f"这个任务会切成 {len(blocks)} 个块，训练时间会按块数线性增长")
 
+    sources = db.execute(
+        select(TrainingRun.id, TrainingRun.name, TrainingRun.output_path)
+        .where(TrainingRun.task_id == task_id, TrainingRun.status == "succeeded",
+               TrainingRun.output_path.is_not(None))
+        .order_by(TrainingRun.id.desc())
+    )
     return {
         "task_id": task.id,
+        "recipe": merged["recipe"],
+        "base_steps": merged["iterations"],
+        "refinement_steps": 10000 if merged["recipe"] == "brush_detail" else 0,
         "task_name": task.name,
         "kind": task.kind,
+        "input_blocker": intake_warning or ("；".join(command_warnings) if merged["recipe"] == "brush_detail" and command_warnings else None),
         "photo_count": len(rows),
+        "available_photo_count": available,
         "gps_photos": with_gps,
         "block_max_photos": block_max_photos,
+        "pose_sources": [
+            {"id": source.id, "name": source.name} for source in sources
+            if (config.DATA_DIR / source.output_path).parent.joinpath("plan.json").is_file()
+            and splat.reusable_text_model(config.DATA_DIR / source.output_path) is not None
+        ],
         "blocks": [
             {
                 "key": block.key,
@@ -231,7 +372,7 @@ def preflight(
             }
             for block in blocks
         ],
-        "estimated_gaussians_per_block": splat.gaussian_estimate(largest) if largest else 0,
+        "estimated_gaussians_per_block": estimate,
         "gaussian_budget": budget,
         "warnings": warnings,
         "toolchain": chain,
@@ -247,6 +388,8 @@ def preflight(
 
 def _vram_advice(chain: str, data_factor: int) -> str:
     """The doc's "如果 OOM，按这个顺序处理" list, tailored per toolchain."""
+    if chain == "ooobrush":
+        return "降低训练分辨率，或减小单块照片上限"
     if chain == "gsplat" and data_factor == 1:
         return "先用 gsplat 的图像降采样（--data_factor 2 或 4）再考虑降分辨率，最后才缩块"
     if chain == "gsplat":
@@ -265,6 +408,7 @@ def create_run(
     params: dict | None,
     created_by: str | None,
     retry_block: TrainingBlock | None = None,
+    reuse_run_id: int | None = None,
 ) -> TrainingRun:
     """Queue a run and freeze its block plan.
 
@@ -277,27 +421,48 @@ def create_run(
         raise ValueError("任务不存在")
 
     merged = normalize_params(params)
-    rows = collect_usable_photos(db, task_id)
+    if merged["recipe"] == "brush_detail" and toolchain.training_mode() == "real":
+        setup_errors = toolchain.diagnose(toolchain.template_for("ooobrush"), toolchain="ooobrush")
+        if setup_errors:
+            raise ValueError("；".join(setup_errors))
+    if merged["gsplat_strategy"] != "configured" and toolchain.training_mode() == "real":
+        template = toolchain.template_for("gsplat") if merged["toolchain"] == "gsplat" else ""
+        try:
+            toolchain.gsplat_strategy_template(template, merged["gsplat_strategy"])
+        except toolchain.CommandError as exc:
+            raise ValueError(str(exc)) from exc
+    rows = _training_photos(db, task_id, reuse_run_id, source_registered=merged["use_source_registered"])
+    rows, intake_warning = _reviewed_inputs(db, task_id, rows, retry_block.checkpoint_id if retry_block else None)
+    if intake_warning:
+        raise ValueError(intake_warning)
+    if retry_block is not None:
+        frozen_ids = set(retry_block.photo_ids or [])
+        rows = [(photo, label) for photo, label in rows if photo.id in frozen_ids]
+    elif not merged["use_source_registered"]:
+        rows = select_video_keyframes(rows, merged["video_frame_limit"])
     if not rows:
         raise ValueError("这个任务还没有可用的照片，先让志愿者多拍一些")
-    blocks = build_block_plan(rows, merged["block_max_photos"])
+    blocks = build_block_plan(rows, merged["block_max_photos"], joint_checkpoint=merged["joint_checkpoint"],
+                              joint_task=merged["joint_task"])
 
-    reuse_run_id = None
+    if reuse_run_id is not None:
+        merged["require_reused_poses"] = True
     if retry_block is not None:
         matches = [
             block
             for block in blocks
             if block.checkpoint_id == retry_block.checkpoint_id
-            and block.part_index == retry_block.part_index
-            and block.part_total == retry_block.part_total
         ]
         if not matches:
             raise ValueError("找不到要重试的训练块，可能是照片已被改动，请重新整栋重建")
         block = matches[0]
         block.key = retry_block.key
         block.name = retry_block.name
+        block.part_index = retry_block.part_index
+        block.part_total = retry_block.part_total
         blocks = [block]
-        reuse_run_id = retry_block.run_id
+        if not merged["use_source_registered"]:
+            reuse_run_id = retry_block.run_id
 
     default_name = f"{task.name} 重建" if task else "全局重建"
     if retry_block is not None:
@@ -310,7 +475,7 @@ def create_run(
         stage="queued",
         progress=0.0,
         message=(
-            f"已排队，复用 #{reuse_run_id} 的位姿，只重跑 {len(blocks)} 个训练块"
+            f"已排队，使用 #{reuse_run_id} 的位姿，计划训练 {len(blocks)} 个块"
             if reuse_run_id
             else f"已排队，等待算力机空闲（{len(blocks)} 个训练块）"
         ),
@@ -358,9 +523,10 @@ def retry_block(db: OrmSession, block: TrainingBlock, *, created_by: str | None)
         db,
         task_id=run.task_id,
         name=None,
-        params=run.params,
+        params=run.params or {"recipe": "custom"},
         created_by=created_by,
         retry_block=block,
+        reuse_run_id=run.reuse_run_id if (run.params or {}).get("use_source_registered") else None,
     )
 
 
@@ -372,15 +538,18 @@ def retry_block(db: OrmSession, block: TrainingBlock, *, created_by: str | None)
 # the pipeline starts.
 
 JPEG_QUALITY = 95
+_VIDEO_FRAME = re.compile(r"(.+)_frame_(\d{9})\.jpg$", re.IGNORECASE)
 
 
 def camera_group(photo: Photo) -> str:
-    """Input folder for one camera: device model plus image size.
-
-    Same device *and* same resolution share one camera model — that is exactly
-    the condition under which COLMAP may share intrinsics at all.
-    """
+    """Keep separately recorded clips from sharing unknown lens calibration."""
+    if getattr(photo, "source_video_id", None) is not None:
+        return f"Video_{photo.source_video_id}"
     model = naming.normalize(photo.camera_model, fallback="UnknownCamera", max_length=24)
+    frame = _VIDEO_FRAME.fullmatch(photo.original_filename or "")
+    if frame:
+        identity = json.dumps([photo.session_id, photo.checkpoint_id, frame[1]], ensure_ascii=False)
+        model = "Video_" + hashlib.sha256(identity.encode()).hexdigest()[:16]
     if photo.width and photo.height:
         return f"{model}_{photo.width}x{photo.height}"
     return model
@@ -388,7 +557,37 @@ def camera_group(photo: Photo) -> str:
 
 def input_photo_name(photo: Photo, index: int) -> str:
     """Relative name inside the run's input directory (always ``.jpg``)."""
-    return f"{camera_group(photo)}/{index:06d}.jpg"
+    frame = _VIDEO_FRAME.fullmatch(photo.original_filename or "")
+    frame_index = getattr(photo, "frame_index", None)
+    prefix = f"{frame_index:09d}_" if frame_index is not None else (f"{frame[2]}_" if frame else "")
+    return f"{camera_group(photo)}/{prefix}{index:06d}.jpg"
+
+
+def select_video_keyframes(rows: list[tuple[Photo, str | None]], limit: int) -> list[tuple[Photo, str | None]]:
+    """Spread the per-clip budget across its usable frames before planning SfM."""
+    if not limit:
+        return rows
+    clips: dict[str, list[tuple[int, int]]] = {}
+    keep = set()
+    for photo, _ in rows:
+        frame = _VIDEO_FRAME.fullmatch(photo.original_filename or "")
+        frame_index = getattr(photo, "frame_index", None)
+        if frame_index is not None or frame:
+            position = frame_index if frame_index is not None else int(frame[2])
+            clips.setdefault(camera_group(photo), []).append((position, photo.id))
+        else:
+            keep.add(photo.id)
+    for frames in clips.values():
+        frames.sort()
+        if len(frames) <= limit:
+            keep.update(pid for _, pid in frames)
+        elif limit == 1:
+            keep.add(frames[len(frames) // 2][1])
+        else:
+            for i in range(limit):
+                position = i * (len(frames) - 1) // (limit - 1)
+                keep.add(frames[position][1])
+    return [row for row in rows if row[0].id in keep]
 
 
 def transcode_to_jpeg(src: Path, dest: Path, *, quality: int = JPEG_QUALITY) -> None:
@@ -568,6 +767,27 @@ class TrainingManager:
             }
 
             file_names: dict[int, str] = {}
+            reuse_dir = None
+            source_names = {}
+            if run.reuse_run_id:
+                if (run.params or {}).get("reuse_pose_variant_count"):
+                    source = db.get(TrainingRun, run.reuse_run_id)
+                    if source and source.output_path:
+                        reuse_dir = config.DATA_DIR / source.output_path
+                else:
+                    required = (run.params or {}).get("require_reused_poses")
+                    try:
+                        reuse_dir, source_names = _pose_source(db, run.task_id, run.reuse_run_id)
+                        if any(pid not in source_names for b in blocks for pid in b.photo_ids or []):
+                            raise ValueError("来源位姿未覆盖本次训练的照片")
+                    except ValueError:
+                        if required:
+                            raise
+                        # A failed block can be retried even if its SfM never finished.
+                        reuse_dir, source_names = None, {}
+            exact_source = (run.params or {}).get("use_source_registered", False)
+            if exact_source:
+                _require_registered_inputs(source_names, photo_by_id)
             plan_photos: list[dict] = []
             plan_blocks: list[dict] = []
             for block in blocks:
@@ -575,10 +795,12 @@ class TrainingManager:
                 for photo_id in block.photo_ids or []:
                     photo = photo_by_id.get(photo_id)
                     if photo is None:
+                        if (run.params or {}).get("recipe") == "brush_detail":
+                            raise ValueError(f"正式训练缺少已选照片 #{photo_id}")
                         continue  # the photo was deleted after the run was queued
                     name = file_names.get(photo_id)
                     if name is None:
-                        name = input_photo_name(photo, len(file_names))
+                        name = source_names[photo_id] if source_names else input_photo_name(photo, len(file_names))
                         file_names[photo_id] = name
                         plan_photos.append(
                             {
@@ -619,21 +841,8 @@ class TrainingManager:
                 "params": run.params or {},
                 "photos": plan_photos,
                 "blocks": plan_blocks,
-                "reuse_dir": None,
+                "reuse_dir": str(reuse_dir) if reuse_dir is not None else None,
             }
-            if run.reuse_run_id:
-                # Read the earlier run's directory from the database instead of
-                # guessing it from the id: the folder name is whatever it was
-                # created as.
-                reuse = db.get(TrainingRun, run.reuse_run_id)
-                reuse_dir = (
-                    config.DATA_DIR / reuse.output_path
-                    if reuse is not None and reuse.output_path
-                    else None
-                )
-                plan["reuse_dir"] = (
-                    str(reuse_dir) if reuse_dir is not None and reuse_dir.exists() else None
-                )
 
             plan_path = work_dir / "plan.json"
             plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -665,9 +874,12 @@ class TrainingManager:
         # (HEIC, PNG, TIFF, …) are transcoded to JPEG here — the last moment
         # before the trainer sees them.
         prepared = 0
+        missing_inputs = []
         for photo, name in rel_paths:
             src = config.DATA_DIR / photo.stored_path
             if not src.exists():
+                if exact_source:
+                    missing_inputs.append(f"#{photo.id} {name}")
                 continue
             dest = input_dir / name
             if dest.exists():
@@ -683,8 +895,17 @@ class TrainingManager:
                 else:
                     transcode_to_jpeg(src, dest)
             except OSError:
+                if exact_source:
+                    missing_inputs.append(f"#{photo.id} {name}")
                 continue
             prepared += 1
+
+        if missing_inputs:
+            raise ValueError(f"精确复用无法准备 {len(missing_inputs)} 张已配准原图，样例：{'、'.join(missing_inputs[:3])}")
+        if (run.params or {}).get("recipe") == "brush_detail" and prepared != len(plan_photos):
+            raise ValueError(f"正式训练需要 {len(plan_photos)} 张原片，实际可读取 {prepared} 张")
+        if (run.params or {}).get("require_reused_poses") and prepared != len(plan_photos):
+            raise ValueError(f"指定的位姿需要 {len(plan_photos)} 张照片，实际可读取 {prepared} 张")
 
         command = self._build_command()
         env = os.environ.copy()

@@ -6,6 +6,7 @@ are pure argument building — so they can be checked without COLMAP installed.
 
 from __future__ import annotations
 
+import io
 import sys
 from pathlib import Path
 
@@ -55,14 +56,52 @@ def test_outdoor_scope_matches_by_flight_order():
 def test_vocabulary_tree_wins_when_configured(monkeypatch):
     monkeypatch.setenv("THREEDGS_VOCAB_TREE", r"D:\colmap\vocab_tree.bin")
     commands = _pipeline(photos=4000)._matcher_commands(Path("db"))
-    assert [command[1] for command in commands] == ["vocab_tree_matcher"]
-    assert "--VocabTreeMatching.vocab_tree_path" in commands[0]
+    assert [command[1] for command in commands] == ["vocab_tree_retriever", "matches_importer"]
+    assert commands[0][commands[0].index("--vocab_tree_path") + 1] == r"D:\colmap\vocab_tree.bin"
+    assert commands[1][commands[1].index("--match_type") + 1] == "pairs"
 
 
 def test_outdoor_with_vocab_runs_both_matchers(monkeypatch):
     monkeypatch.setenv("THREEDGS_VOCAB_TREE", r"D:\colmap\vocab_tree.bin")
     commands = _pipeline(kind="outdoor", photos=800)._matcher_commands(Path("db"))
-    assert [command[1] for command in commands] == ["sequential_matcher", "vocab_tree_matcher"]
+    assert [command[1] for command in commands] == [
+        "sequential_matcher", "vocab_tree_retriever", "matches_importer",
+    ]
+
+
+def test_ordered_indoor_video_matches_neighbors_and_loop_closures(monkeypatch):
+    monkeypatch.setenv("THREEDGS_VOCAB_TREE", "vocab.bin")
+    pipeline = _pipeline(photos=400)
+    for photo in pipeline.photos:
+        photo["file"] = "Video_abcd_1920x1080/" + photo["file"]
+    assert [cmd[1] for cmd in pipeline._matcher_commands(Path("db"))] == [
+        "sequential_matcher", "vocab_tree_retriever", "matches_importer",
+    ]
+
+
+def test_small_joint_scene_matches_across_captures_with_vocab_configured(monkeypatch):
+    monkeypatch.setenv("THREEDGS_VOCAB_TREE", "vocab.bin")
+    pipeline = _pipeline(photos=256)
+    pipeline.params["joint_task"] = True
+    assert [cmd[1] for cmd in pipeline._matcher_commands(Path("db"))] == ["exhaustive_matcher"]
+
+
+def test_vocab_pairs_keep_one_way_neighbors_and_remove_self_and_reverse_pairs():
+    lines = [
+        "I ...] Querying for image cam/b.jpg [1/3]",
+        "I ...]   image_id=9, image_name=cam/b.jpg, score=1.0",
+        "I ...]   image_id=2, image_name=cam/a.jpg, score=0.9",
+        "I ...] Querying for image cam/a.jpg [2/3]",
+        "I ...]   image_id=9, image_name=cam/b.jpg, score=0.8",
+        "I ...] Querying for image cam/c.jpg [3/3]",
+        "I ...]   image_id=9, image_name=cam/b.jpg, score=0.5",
+    ]
+    names = {"cam/a.jpg", "cam/b.jpg", "cam/c.jpg"}
+    target = io.StringIO()
+    assert rt.write_vocab_pairs(lines, names, target) == 2
+    assert target.getvalue().splitlines() == ["cam/a.jpg cam/b.jpg", "cam/b.jpg cam/c.jpg"]
+    with pytest.raises(ValueError, match="不完整"):
+        rt.write_vocab_pairs(lines[:3], names, io.StringIO())
 
 
 def test_explicit_matcher_choice_is_respected():

@@ -27,6 +27,7 @@ from typing import Mapping
 TOOLCHAIN_ENV: dict[str, str] = {
     "3dgs": "THREEDGS_GS_COMMAND",
     "gsplat": "THREEDGS_GSPLAT_COMMAND",
+    "ooobrush": "THREEDGS_OOOBRUSH_EXECUTABLE",
 }
 DEFAULT_TOOLCHAIN = "3dgs"
 
@@ -62,9 +63,54 @@ def env_var(toolchain: str | None) -> str:
 
 
 def template_for(toolchain: str | None, env: Mapping[str, str] | None = None) -> str:
-    """The raw template as configured, empty when the toolchain is not set up."""
+    """Configured command or quoted native executable; empty when unconfigured."""
     source = os.environ if env is None else env
-    return (source.get(env_var(toolchain)) or "").strip()
+    value = (source.get(env_var(toolchain)) or "").strip()
+    if toolchain == "ooobrush" and value:
+        # This setting is an executable path, including on hosts with spaces.
+        return '"' + value.strip('"') + '"'
+    return value
+
+
+_TOKEN = r"""(?:"[^"]+"|'[^']+'|[^\s"']+)"""
+_EXAMPLE = re.compile(rf"^\s*{_TOKEN}\s+(?P<script>{_TOKEN})\s+(?P<preset>{_TOKEN})(?=\s|$)")
+
+
+def _gsplat_example(template: str) -> re.Match | None:
+    match = _EXAMPLE.match(template)
+    if not match:
+        return None
+    script = match["script"].strip("\"'").replace("\\", "/")
+    if script.rsplit("/", 1)[-1] != "simple_trainer.py" or match["preset"].strip("\"'") not in {"default", "mcmc"}:
+        return None
+    return match
+
+
+def gsplat_example_script(template: str) -> Path | None:
+    match = _gsplat_example(template)
+    return Path(match["script"].strip("\"'")) if match else None
+
+
+def gsplat_strategy_template(template: str, strategy: str) -> str:
+    if strategy == "configured":
+        return template
+    match = _gsplat_example(template)
+    if strategy != "mcmc" or not match:
+        raise CommandError("MCMC 需要使用 gsplat 的 simple_trainer.py default 或 mcmc 命令模板")
+    # Preserve shell quoting, placeholders and every user-supplied flag.
+    return template[:match.start("preset")] + "mcmc" + template[match.end("preset"):]
+
+
+def joint_depth_template(template: str) -> str:
+    """Enable SfM depth supervision for the bundled gsplat example trainer."""
+    if not gsplat_example_script(template):
+        return template
+    args = [arg.strip('"').strip("'") for arg in shlex.split(template, posix=False)]
+    options = {arg.split("=")[0].replace("_", "-") for arg in args[3:]}
+    if options.intersection({"--depth-loss", "--no-depth-loss"}):
+        return template
+    weight = "" if "--depth-lambda" in options else " --depth_lambda 0.05"
+    return template + " --depth_loss" + weight
 
 
 def training_mode(env: Mapping[str, str] | None = None) -> str:
@@ -174,6 +220,13 @@ def diagnose(
         warnings.append(
             f"{env_var(name)} 的可执行文件 {program(text)!r} 找不到，训练进程无法启动"
         )
+    if name == "ooobrush":
+        if mode == "real":
+            evaluator = template_for("gsplat")
+            trainer = gsplat_example_script(evaluator)
+            if not trainer or not trainer.is_file() or not program_available(evaluator):
+                warnings.append("OOOBrush 留出评估需要 THREEDGS_GSPLAT_COMMAND 指向可用的 Python 和 simple_trainer.py")
+        return warnings
     if "{iterations}" not in text:
         # Same class of mistake as a hardcoded --data_factor: the training page
         # shows a number that never reaches the trainer.
@@ -204,8 +257,7 @@ def diagnose(
             )
         if "--eval_steps" not in text:
             warnings.append(
-                "模板没有 --eval_steps：gsplat 会在默认步数（500 / 7000 / 30000）做评测，白花时间"
-                "（无人值守时建议 --eval_steps 1000000）"
+                "模板没有 --eval_steps：训练器将按默认步数额外运行评估。平台在导出后单独核验留出视角。"
             )
         if "--data_factor" not in text:
             if data_factor != 1:
@@ -239,12 +291,13 @@ def status(env: Mapping[str, str] | None = None) -> dict:
     source = os.environ if env is None else env
     toolchains: dict[str, dict] = {}
     for name, var in TOOLCHAIN_ENV.items():
-        template = (source.get(var) or "").strip()
+        template = template_for(name, source)
         exe = program(template) if template else None
         toolchains[name] = {
             "env_var": var,
             "configured": bool(template),
             "program": exe,
             "program_available": program_available(template) if template else None,
+            "supports_mcmc": name == "gsplat" and gsplat_example_script(template) is not None,
         }
     return {"toolchains": toolchains}

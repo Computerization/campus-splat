@@ -1,3 +1,4 @@
+import { PublicHeader } from '../../components/PublicHeader'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth'
@@ -54,7 +55,7 @@ export default function VolunteerMine() {
   }
 
   return (
-    <div className="workflow-page narrow">
+    <div className="portal-work"><PublicHeader /><div className="workflow-page narrow">
       <Link to="/v">{t('volunteer.board.title')}</Link>
       <h1 style={{ marginTop: 20 }}>{t('volunteer.mine.title')}</h1>
       <p className="sub">{t('volunteer.mine.sub')}</p>
@@ -95,6 +96,6 @@ export default function VolunteerMine() {
           {t('volunteer.mine.archive')}
         </button>
       </Card>
-    </div>
+    </div></div>
   )
 }

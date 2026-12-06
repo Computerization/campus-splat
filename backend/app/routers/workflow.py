@@ -12,10 +12,7 @@ If that ever stops being true, this module, `/api/admin/submissions`, the
 """
 from __future__ import annotations
 
-import json
-from collections import Counter
-
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, text, delete
 from sqlalchemy.exc import IntegrityError
@@ -25,7 +22,6 @@ from ..database import get_db
 from ..models import AuthSession, VolunteerAccount, Task, TaskAssignment, Photo, Checkpoint, utcnow
 from ..schemas import TaskOut, CheckpointOut
 from ..security import require_admin, require_volunteer, require_owned_task
-from ..services.ingest import dispatch_quality, ingest_upload
 from .. import storage
 from .auth import archive_account
 from .volunteer import _photo_out
@@ -215,73 +211,8 @@ def abandon(task_id: int, session: AuthSession = Depends(require_volunteer), db:
 
 
 @router.post('/volunteer/tasks/{task_id}/submit')
-def submit(task_id: int, manifest: str = Form(...), files: list[UploadFile] = File(default=[]),
-           session: AuthSession = Depends(require_volunteer), db: Session = Depends(get_db)):
-    volunteer_write_lock(db, session)
-    task = visible_task(db, task_id)
-    assignment = own_assignment(db, task_id, session)
-    if assignment is None or assignment.status != 'in_progress':
-        raise HTTPException(409, '任务未接取或内容已锁定')
-    try:
-        entries = json.loads(manifest)
-        if not isinstance(entries, list) or len(entries) != len(files):
-            raise ValueError()
-        ids = [int(e['checkpoint_id']) for e in entries]
-        retained_ids = {int(e['photo_id']) for e in entries if e.get('photo_id') is not None}
-        if len(retained_ids) != sum(e.get('photo_id') is not None for e in entries):
-            raise ValueError()
-    except (ValueError, TypeError, KeyError):
-        raise HTTPException(400, '照片与拍摄点清单不匹配')
-    checkpoints = {cp.id: cp for cp in db.scalars(select(Checkpoint).where(Checkpoint.task_id == task_id))}
-    old_photos = db.scalars(select(Photo).where(Photo.assignment_id == assignment.id)).all()
-    # A rejected submission may retain existing photos or replace individual photos.
-    old_by_id = {p.id: p for p in old_photos}
-    if not retained_ids.issubset(old_by_id):
-        raise HTTPException(400, '不能引用其他提交的照片')
-    counts = Counter(ids)
-    if not checkpoints or set(ids) - checkpoints.keys() or any(counts[cp.id] < cp.shot_count for cp in checkpoints.values()):
-        raise HTTPException(400, '必须完成全部拍摄点的照片数量才能统一提交')
-    old_paths = file_paths([p for p in old_photos if p.id not in retained_ids])
-    new_paths = []
-    new_photos = []
-    results = []
-    try:
-        for photo in old_photos:
-            if photo.id not in retained_ids:
-                db.delete(photo)
-        db.flush()
-        for entry, upload, cp_id in zip(entries, files, ids):
-            if entry.get('photo_id') is not None:
-                photo = old_by_id[int(entry['photo_id'])]
-                if photo.checkpoint_id != cp_id:
-                    raise HTTPException(400, '已提交照片不能更换拍摄点')
-                continue
-            result = ingest_upload(db, task=task, checkpoint=checkpoints[cp_id], session=session,
-                                   upload=upload, assignment_id=assignment.id, commit=False)
-            if result.photo_id is None:
-                raise HTTPException(400, f'{result.original_filename}：{result.error}')
-            photo = db.get(Photo, result.photo_id)
-            new_paths.extend(file_paths([photo]))
-            new_photos.append(photo)
-            results.append(result)
-        assignment.status = 'submitted'
-        assignment.submitted_at = assignment.updated_at = utcnow()
-        assignment.review_note = None
-        assignment.submitted_manifest = [{'checkpoint_id': cp.id, 'name': cp.name, 'required': cp.shot_count,
-                                           'submitted': counts[cp.id]} for cp in checkpoints.values()]
-        db.commit()
-    except Exception:
-        db.rollback()
-        for path in new_paths:
-            storage.delete_file(path)
-        raise
-    # The quality worker reads its photos in its own session, so the checks can
-    # only be queued once this batch is committed.
-    for photo in new_photos:
-        dispatch_quality(db, photo)
-    for path in old_paths:
-        storage.delete_file(path)
-    return {'assignment': assignment_out(db, assignment), 'results': results}
+def submit(task_id: int, session: AuthSession = Depends(require_volunteer)):
+    raise HTTPException(415, "请进入点位页面上传视频并提交审核")
 
 
 @router.get('/admin/submissions')

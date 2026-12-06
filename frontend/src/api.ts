@@ -23,7 +23,7 @@ import type {
   TrainingPreflight,
   TrainingRun,
   TrainingRunDetail,
-  UploadBatch,
+  SourceVideo,
   UploadResult,
 } from './types'
 
@@ -90,9 +90,17 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     headers.set('Content-Type', 'application/json')
   }
 
-  const response = await fetch(path, { ...options, headers })
+  let response: Response
+  try {
+    response = await fetch(path, { ...options, headers })
+  } catch (error) {
+    if (error instanceof TypeError) throw new ApiError(0, msg('network'))
+    throw error
+  }
 
-  if (response.status === 401) {
+  const adminLogin = path === '/api/auth/admin/login'
+  const volunteerLogin = path === '/api/auth/volunteer/login'
+  if (response.status === 401 && token && token === getToken() && !adminLogin && !volunteerLogin) {
     clearToken()
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
     throw new ApiError(401, msg('sessionExpired'))
@@ -106,6 +114,10 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
       else if (Array.isArray(data?.detail)) detail = data.detail.map((d: any) => d.msg).join('；')
     } catch {
       /* Response wasn't JSON; keep the default message */
+    }
+    if (response.status === 401 && currentLang === 'en') {
+      if (adminLogin) detail = 'Incorrect administrator ID or password.'
+      if (volunteerLogin) detail = 'Incorrect username or password.'
     }
     throw new ApiError(response.status, detail)
   }
@@ -149,14 +161,22 @@ export const api = {
   myPhotos: (limit = 80) => request<Photo[]>(`/api/volunteer/my/photos?limit=${limit}`),
   // The verdicts of photos already uploaded — the quality check runs in the
   // background, so the page polls this until nothing is left "checking"
-  photoResults: (ids: number[]) =>
-    request<UploadResult[]>(`/api/volunteer/photos?ids=${ids.join(',')}`),
-  uploadPhotos: (checkpointId: number, files: File[], onProgress?: (percent: number) => void) =>
-    uploadWithProgress<UploadBatch>(
-      `/api/volunteer/checkpoints/${checkpointId}/photos`,
-      files,
-      onProgress,
-    ),
+  photoResults: async (ids: number[]) => {
+    const results: UploadResult[] = []
+    // The verdict endpoint returns at most 60 photos per request.
+    for (let offset = 0; offset < ids.length; offset += 60) {
+      results.push(...await request<UploadResult[]>(
+        `/api/volunteer/photos?ids=${ids.slice(offset, offset + 60).join(',')}`,
+      ))
+    }
+    return results
+  },
+  uploadVideos: (checkpointId: number, files: File[], onProgress?: (percent: number) => void) =>
+    uploadWithProgress<{ videos: SourceVideo[] }>(`/api/volunteer/checkpoints/${checkpointId}/videos`, files, onProgress),
+  replaceVideo: (checkpointId: number, id: number, replacement: number) =>
+    request<SourceVideo>(`/api/admin/checkpoint-reviews/${checkpointId}/videos/${id}/replace/${replacement}`, { method: 'POST' }),
+  retryVideo: (checkpointId: number, id: number) =>
+    request<SourceVideo>(`/api/admin/checkpoint-reviews/${checkpointId}/videos/${id}/retry`, { method: 'POST' }),
 
   // ---- admin: overview
   overview: (includeArchived = false) =>
@@ -168,7 +188,7 @@ export const api = {
   checkpointReviews: (status: string) =>
     request<CheckpointReviewList>(`/api/admin/checkpoint-reviews?status=${status}`),
   checkpointReview: (id: number) =>
-    request<CheckpointReviewDetail>(`/api/admin/checkpoint-reviews/${id}`),
+    request<CheckpointReviewDetail>(`/api/admin/checkpoint-reviews/${id}?photo_limit=60`),
   reviewCheckpoint: (id: number, decision: 'approve' | 'return', note: string) =>
     request<CheckpointReviewItem>(`/api/admin/checkpoint-reviews/${id}/review`, {
       method: 'POST',
@@ -242,21 +262,35 @@ export const api = {
     return token ? `${base}?token=${encodeURIComponent(token)}` : base
   },
 
+  trainingReviewUrl: (runId: number, filename: string) => {
+    const url = `/api/admin/training/${runId}/review-media/${encodeURIComponent(filename)}`
+    const token = getToken()
+    return token ? `${url}?token=${encodeURIComponent(token)}` : url
+  },
+
   // ---- admin: training
   trainingRuns: (limit = 30) => request<TrainingRun[]>(`/api/admin/training?limit=${limit}`),
   trainingRun: (id: number) => request<TrainingRunDetail>(`/api/admin/training/${id}`),
-  trainingPreflight: (taskId: number, params: Partial<TrainingParams> = {}) => {
+  trainingPreflight: (taskId: number, params: Partial<TrainingParams> = {}, reuseRunId?: number) => {
     const query = new URLSearchParams({ task_id: String(taskId) })
+    if (params.recipe) query.set('recipe', params.recipe)
+    if (params.use_source_registered) query.set('use_source_registered', 'true')
+    if (reuseRunId) query.set('reuse_run_id', String(reuseRunId))
+    if (params.joint_checkpoint !== undefined) query.set('joint_checkpoint', String(params.joint_checkpoint))
+    if (params.joint_task !== undefined) query.set('joint_task', String(params.joint_task))
+    if (params.video_frame_limit) query.set('video_frame_limit', String(params.video_frame_limit))
     if (params.block_max_photos) query.set('block_max_photos', String(params.block_max_photos))
     // The trainer parameters decide which command template (and which of its
     // pitfalls) the preflight reports on
     if (params.toolchain) query.set('toolchain', params.toolchain)
+    if (params.gsplat_strategy) query.set('gsplat_strategy', params.gsplat_strategy)
     if (params.data_factor) query.set('data_factor', String(params.data_factor))
     if (params.iterations) query.set('iterations', String(params.iterations))
     return request<TrainingPreflight>(`/api/admin/training/preflight?${query.toString()}`)
   },
   createTrainingRun: (payload: {
     task_id: number
+    reuse_run_id?: number
     name?: string
     params?: Partial<TrainingParams>
   }) => request<TrainingRunDetail>('/api/admin/training', { method: 'POST', ...json(payload) }),

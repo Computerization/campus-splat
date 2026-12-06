@@ -1,6 +1,6 @@
 # School 3DGS Capture Platform
 
-> My CAS project as vice president of the computerization club. The goal is to build a 3D Gaussian Splatting model of the **entire school** and enter it in [Explorer Global](https://tryout.explorerglobal.cn/). Buildings are planned to be shot by drone, and the interiors are shot by student volunteers with their phones. Collecting that many indoor photos by hand doesn't scale, so this web app exists: volunteers upload photos and get per-photo quality results when submitting their complete task — nobody finds out three weeks later that a whole floor has to be re-shot.
+> My CAS project as vice president of the computerization club. The goal is to build a 3D Gaussian Splatting model of the **entire school** and enter it in [Explorer Global](https://tryout.explorerglobal.cn/). Volunteers record rooms and upload original videos. Administrators review recordings and train room models.
 
 The whole thing is designed to run on one ordinary desktop in the club room (i5-12400F + 32 GB + RTX 3090), which also does the reconstruction work.
 
@@ -30,7 +30,7 @@ The whole thing is designed to run on one ordinary desktop in the club room (i5-
 | | Volunteers (phone, `/v`) | Admins (desktop, `/admin`) |
 |---|---|---|
 | **How they get in** | Real-name account + password | One of three fixed admin passwords |
-| **What they see** | Where to go, how to shoot, how many photos, instant per-photo feedback | Global progress, checkpoint planning, photo review, submission decisions, volunteer accounts, training jobs, live server metrics |
+| **What they see** | Searchable rooms, capture instructions, video uploads and review status | Checkpoint planning, original video review, volunteer accounts, training jobs, model previews and server metrics |
 
 Everything runs behind a single port: the FastAPI backend also serves the built React frontend, so volunteers just open `http://<lan-ip>:8000` on their phones.
 
@@ -38,7 +38,8 @@ Everything runs behind a single port: the FastAPI backend also serves the built 
 
 - **Python 3.11+** and **[uv](https://docs.astral.sh/uv/)** — required
 - **Node.js 18+** — *only* if you change the frontend. The built `frontend/dist` is committed to this repo on purpose, so a deployment machine never needs Node.
-- Enough disk space for the photos (a full school is tens of GB)
+- Disk space for the original videos, every decoded frame and the reconstruction workspace.
+- Video uploads require FFmpeg 5.1+ on the backend's PATH. The server stores the original recording, then extracts its frames in the background. Volunteers can submit the checkpoint as soon as the upload finishes.
 - A decent GPU for the training part of 3dgs
 
 ## Quick start
@@ -111,7 +112,7 @@ Each administrator owns the tasks they create and can edit/delete only their own
 | Want to | Set |
 |---|---|
 | Put everything on a big disk | `THREEDGS_DATA_DIR=E:\campus-splat-data` |
-| Keep only the photos elsewhere (they are the bulky part) | `THREEDGS_UPLOAD_DIR=F:\campus-photos` |
+| Keep original videos and decoded frames on a separate volume | `THREEDGS_UPLOAD_DIR=F:\campus-media` |
 
 With an external photo folder the database stores absolute paths, so moving that disk later means updating the variable too.
 
@@ -154,18 +155,15 @@ records remain in the database. Original media is removed when requested.
    passwords may repeat. Registration assigns a permanent ID, starting at `00000`.
 2. Log in with username/password. Volunteers cannot edit their name or ID, but can
    change their password under Settings (`/v/mine`).
-3. The board lists the checkpoints that are free to take. **One checkpoint at a
-   time**: take one, shoot it, upload it, hand it in, then take the next. While a
-   checkpoint is taken and not yet handed in, the backend refuses another one.
-4. Follow the checkpoint's shooting instructions — a per-angle script, where to find
-   the spot, and an optional reference image. Selected photos are drafts in IndexedDB
-   on the current browser/device; they survive a reload but do not sync between devices.
-5. Upload that checkpoint's photos. The upload itself is validated on the spot
-   (unreadable files, byte-identical duplicates) so a mistake is caught while the
-   volunteer is still standing there, and the heuristic quality check — blur, exposure,
-   near-duplicates — runs in the background while the phone polls for the verdicts.
-6. Hand the checkpoint in (`提交审核`). It does **not** wait for the rest of the task:
-   the volunteer hands in one checkpoint, waits for nothing, and starts the next.
+3. Find a room by name or number, or filter by task, building and floor. Claim one
+   checkpoint at a time. Your current checkpoint stays at the top of the board.
+4. Follow the recording guide at `/v/guide` and any instructions for the checkpoint.
+   Keep the lens and zoom fixed within each clip. When using several phones, record
+   overlapping views of the same stationary features.
+5. Upload the original videos for that checkpoint. The server retains the files and
+   extracts every decodable frame in recording order, including repeated frames.
+6. Once the upload finishes, select `提交审核`. The administrator can watch the original
+   while extraction is in progress, and you can claim the next checkpoint.
 7. A checkpoint the admin sends back returns to "mine to shoot" with the review note
    attached — only that checkpoint has to be reshot, the approved ones stay approved.
 8. Approved checkpoints move to the approved list on the board.
@@ -180,14 +178,13 @@ least five digits. Work already handed in stays with the administrators for revi
 - **Tasks & checkpoints:** create, edit descriptions, configure required photos and
   reference images, or delete your own tasks. Automatically generated task codes
   cannot be changed. Your tasks appear above the navigation's task-management entry.
-  Batch import takes **one line per checkpoint: `点位名|位置|长x宽x高`** (for example
-  `3F 实验室 302|302|8x6x3.5`) — the old 楼栋/楼层/房间 columns are gone. The required
-  photo count is derived from the size (`2*(l*w + l*h + w*h) / 5 m²`, see
-  `backend/app/services/shots.py`) unless an optional 4th column overrides it.
+  Batch import takes one line per checkpoint. Use `点位名|楼栋|楼层|房间|目标数`,
+  optionally followed by `|长x宽x高`. The earlier `点位名|位置|长x宽x高` format is also accepted.
 - **Volunteer accounts:** view every active volunteer's name, permanent ID and
   password; edit names/passwords or archive accounts. Changing a password revokes
   the volunteer's existing sessions.
-- **Checkpoint photo review (点位照片最终审核):** every handed-in checkpoint shows up
+- **Checkpoint review:** administrators can play or download the original clips as soon
+  as the volunteer hands in the checkpoint. Every handed-in checkpoint shows up
   here. **All** administrators see every checkpoint of every task, photos and quality
   verdicts included; administrator **001 may judge any checkpoint**, while 002/003 only
   the checkpoints of tasks they published. A verdict is per checkpoint — *approve*, or
@@ -215,9 +212,69 @@ least five digits. Work already handed in stays with the administrators for revi
 Legacy password-only administrator sessions and task-code volunteer sessions are
 invalidated once during migration. New accounts persist across server restarts.
 
+## Checking reconstruction quality
+
+The production preset for a new indoor room uses OOOBrush for 100,000 steps
+at a long edge of 1,600 pixels. A second stage refines that model for 10,000 steps
+using registered frames prepared directly from the source at up to 2,400 pixels.
+Each clip has its own lens calibration. All decoded frames are retained and
+offered for registration. Held-out views are reserved for evaluation. Training
+can begin after approval and extraction. This preset follows D202 run #17.
+
+On the admin training page, the bundled gsplat trainer supports a per-run MCMC
+densification option. “Use trainer configuration” keeps the preset in the command
+template. To compare the two, reuse the same poses and keep the images, training
+resolution and iteration count fixed. MCMC relocates low-opacity Gaussians and
+constrains the population with the trainer's `--strategy.cap-max` setting.
+
+If checkpoints record different passes through the same space, choose “Train
+overlapping checkpoints together” to optimize one set of Gaussians using all
+registered views. The block manifest records the registered and input counts per
+checkpoint. A checkpoint with zero registrations in the shared reconstruction
+stops this run before Gaussian training. Auto matching checks every image
+pair in joint indoor runs with up to 300 selected images.
+
+For videos, the advanced per-clip frame limit samples across each clip in frame
+order before SfM. A limit of zero keeps every eligible frame. The preflight shows
+the selected count. Stills and the original uploads are preserved.
+
+Each evaluated block contains `holdout.json` and `holdout.jpg`. These compare the
+exported PLY against uniformly sampled members of the trainer's validation split
+(up to 64 images, long side up to 800 pixels). The block artifact in the training
+page shows mean PSNR, 10th-percentile PSNR and mean SSIM. The JSON also records
+each view and the fraction of projected SfM observations whose rendered expected
+depth is within 20% with opacity at least 0.5. SfM used all registered cameras.
+Adjacent video frames may look nearly identical even when one is held out. A
+second capture of the room provides a stronger check of a different walking route.
+
+To evaluate an existing bundled-gsplat block into a separate report directory,
+run the following in the trainer's Python environment.
+
+```powershell
+python backend/scripts/finalize_gsplat.py --trainer PATH/TO/examples/simple_trainer.py --block PATH/TO/output/blocks/b000 --evaluate-only PATH/TO/report
+```
+
+For a second recording with calibrated, undistorted images, freeze its camera
+poses against the source block, then score any PLY trained in that coordinate
+system. Both commands run in the gsplat Python environment. The pose report
+includes the registration success count and reprojection checks on feature
+matches held out of pose fitting. The score directory contains per-view metrics
+and paired photographs and renders.
+
+```powershell
+python backend/scripts/validate_capture.py --trainer PATH/TO/examples/simple_trainer.py localize --source SOURCE_BLOCK --query SECOND_RECORDING_BLOCK --out poses.json
+python backend/scripts/validate_capture.py --trainer PATH/TO/examples/simple_trainer.py score --poses poses.json --block CANDIDATE_BLOCK --out capture_report
+```
+
+If a candidate has different SfM geometry, run `localize` with its block as
+`--source` and `--fixed-test poses.json` before scoring. Compare matching image
+names across reports and include the localization rate. For joint training,
+reserve the evaluation frames and adjacent video frames before running SfM.
+
 ## The photo quality check
 
-Deliberately **heuristic**, not a full photogrammetry run — so a volunteer standing in a corridor gets an answer in milliseconds instead of waiting minutes:
+These diagnostics apply to legacy still-photo records. New videos retain every
+decoded frame, including visually similar frames.
 
 | Check | Method |
 |---|---|
@@ -265,3 +322,9 @@ campus-splat/
 ├─ data/                     Runtime data: photos, SQLite DB, training output (git-ignored)
 └─ docs/                     Pipeline design, trainer setup for the 3090 box, drone selection, deployment
 ```
+
+### OOOBrush 训练
+
+将 `THREEDGS_OOOBRUSH_EXECUTABLE` 配置为固定版本 OOOBrush 的绝对路径，并将 `THREEDGS_GSPLAT_COMMAND` 配置为使用评估环境 Python 的 `simple_trainer.py` 命令。重启服务后，在训练页选择 OOOBrush。已验证的 Windows x64 版本为 OOOBrush ooo-v1.1.0，brush_app.exe 的 SHA-256 为 `799cafcfc6b5fa8181520194977326c6a71c3bba927625830b87be31b2a373e7`。
+
+复现 D202 #14 对照时，选择来源 #14，勾选「使用来源训练的已配准照片」，启用同点位联合训练，设训练长边 1600、30,000 步。预检应显示 13,907 个机位。OOOBrush 按原始图像名排序，每 8 张留 1 张，使用 12,168 张训练图。导出后用原始 COLMAP 坐标评估 1,739 张留出图中的固定 64 个机位。训练来源和产物保存在每块的 gs_model 目录。已配准照片选项对其他引擎也生效；默认沿用当前质检筛选。

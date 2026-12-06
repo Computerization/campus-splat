@@ -56,13 +56,17 @@ import argparse
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Iterable, Sequence, TextIO
+
+from PIL import Image
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -99,6 +103,7 @@ DEFAULTS: dict[str, Any] = {
     "image_resize": 2000,
     "train_resize": 1600,
     "toolchain": "3dgs",
+    "gsplat_strategy": "configured",
     # gsplat only: train on images downsampled by this factor (--data_factor)
     "data_factor": 1,
     "matcher": "auto",
@@ -153,6 +158,60 @@ class BlockFailed(RuntimeError):
     """A single block failed; the rest of the run carries on."""
 
 
+def prepare_downsampled_images(dense: Path, factor: int) -> None:
+    """Supply gsplat's images_N hierarchy with the same relative names as COLMAP."""
+    originals = dense / "images"
+    target = dense / f"images_{factor}"
+    sources = sorted(p for p in originals.rglob("*") if p.is_file())
+    expected = {p.relative_to(originals).with_suffix(".png") for p in sources}
+    existing = {p.relative_to(target) for p in target.rglob("*") if p.is_file()}
+    if not sources or len(expected) != len(sources) or existing - expected:
+        raise BlockFailed("降采样目录与 COLMAP 图像路径不匹配，无法可靠配对相机与照片")
+    with tempfile.TemporaryDirectory(dir=dense) as tmp:
+        pending = Path(tmp) / "resized.png"
+        for src in sources:
+            relative = src.relative_to(originals).with_suffix(".png")
+            if relative in existing:
+                continue
+            dest = target / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with Image.open(src) as image:
+                size = tuple(max(1, round(n/factor)) for n in image.size)
+                image.convert("RGB").resize(size, Image.Resampling.BICUBIC).save(pending)
+            pending.replace(dest)
+
+
+def write_vocab_pairs(lines: Iterable[str], names: set[str], target: TextIO) -> int:
+    """Translate COLMAP 3.11 retrieval results into matches_importer image pairs."""
+    query = None
+    queries: set[str] = set()
+    pairs: set[tuple[str, str]] = set()
+    expected = 0
+    for line in lines:
+        match = re.search(r"Querying for image (.+) \[(\d+)/(\d+)\]", line)
+        if match:
+            query, index, total = match.groups()
+            if query not in names or query in queries or int(index) != len(queries) + 1:
+                raise ValueError(f"COLMAP 返回了意外的查询图像：{query}")
+            queries.add(query)
+            expected = int(total)
+            continue
+        match = re.search(r"image_id=\d+, image_name=(.+), score=", line)
+        if match:
+            candidate = match[1]
+            if query is None or candidate not in names:
+                raise ValueError(f"COLMAP 返回了意外的候选图像：{candidate}")
+            if query == candidate:
+                continue
+            pair = (query, candidate) if query < candidate else (candidate, query)
+            if pair not in pairs:
+                pairs.add(pair)
+                target.write(f"{pair[0]} {pair[1]}\n")
+    if not pairs or len(queries) != expected:
+        raise ValueError(f"COLMAP 词袋检索结果不完整：{len(queries)}/{expected} 张，{len(pairs)} 对")
+    return len(pairs)
+
+
 class Pipeline:
     def __init__(
         self,
@@ -174,7 +233,9 @@ class Pipeline:
         self.kind: str = plan.get("kind") or "indoor"
         self.reuse_dir = Path(plan["reuse_dir"]) if plan.get("reuse_dir") else None
 
-        self.model_dir: Path | None = None  # the single COLMAP model (text)
+        self.model_dir: Path | None = None  # primary COLMAP model (text)
+        self.additional_models: list[Path] = []
+        self.block_pose_sources: dict[str, Path] = {}
         self.gps_images = 0
         self.aligned = False
         self.artifacts: list[dict] = []
@@ -240,12 +301,12 @@ class Pipeline:
         if self.mock:
             time.sleep(seconds or self.step_seconds)
 
-    def _run_tool(self, cmd: Sequence[str], *, label: str) -> dict:
+    def _run_tool(self, cmd: Sequence[str], *, label: str, stdout: TextIO | None = None) -> dict:
         line = "[exec] " + " ".join(str(part) for part in cmd)
         log(line)
         result = subprocess.run(
             [str(part) for part in cmd],
-            stdout=sys.stdout,
+            stdout=stdout if stdout is not None else sys.stdout,
             stderr=subprocess.STDOUT,
             text=True,
             encoding="utf-8",
@@ -321,7 +382,16 @@ class Pipeline:
         self.stage("sfm_matching", 0.0, "COLMAP 特征匹配")
         matchers = self._matcher_commands(database)
         for index, matcher in enumerate(matchers):
-            self._run_tool(matcher, label="COLMAP 特征匹配")
+            if matcher[1] == "vocab_tree_retriever":
+                retrieval_log = self.output_dir / "vocab_retrieval.log"
+                with retrieval_log.open("w+", encoding="utf-8", errors="replace") as stream:
+                    self._run_tool(matcher, label=f"COLMAP 词袋检索（{retrieval_log}）", stdout=stream)
+                    stream.seek(0)
+                    with (self.output_dir / "vocab_pairs.txt").open("w", encoding="utf-8") as target:
+                        count = write_vocab_pairs(stream, {p["file"] for p in self.photos}, target)
+                log(f"[info] 词袋检索完成，共 {count} 对候选图像")
+            else:
+                self._run_tool(matcher, label="COLMAP 特征匹配")
             self.stage(
                 "sfm_matching",
                 (index + 1) / len(matchers),
@@ -339,24 +409,33 @@ class Pipeline:
             label="COLMAP 稀疏重建",
         )
 
-        models = sorted(
-            (path for path in sparse.iterdir() if path.is_dir()),
-            key=self._model_weight,
-            reverse=True,
-        )
+        models = sorted(path for path in sparse.iterdir() if (path / "images.bin").is_file())
         if not models:
             raise RuntimeError(
                 "COLMAP 没有产出任何稀疏模型 —— 通常是照片重叠率不足，或连接键（走廊重叠 / 楼梯间 / 门口朝外那张）拍漏了"
             )
         if len(models) > 1:
+            models.sort(key=lambda path: self._binary_count(path / "images.bin"), reverse=True)
             log(
-                f"[warn] COLMAP 解出 {len(models)} 个互不相连的模型，只使用最大的 {models[0].name}。"
+                f"[warn] COLMAP 解出 {len(models)} 个模型，主模型为 {models[0].name}。"
                 "这说明某些区域之间没有连上，需要补拍重叠区。"
             )
+        if self.params.get("recipe") == "brush_detail" and len(self.blocks) > 1:
+            for component in models[1:]:
+                target = self.output_dir / "pose_components" / component.name
+                target.mkdir(parents=True, exist_ok=True)
+                self._run_tool(
+                    [colmap, "model_converter", "--input_path", str(component),
+                     "--output_path", str(target), "--output_type", "TXT"],
+                    label="保留独立点位的位姿",
+                )
+                self.additional_models.append(target)
         selected = models[0]
         self.stage("sfm_mapping", 0.7, f"稀疏重建完成，使用模型 {selected.name}")
 
         txt_model = self.output_dir / "sparse_txt"
+        # COLMAP's model_converter requires its output directory to exist.
+        txt_model.mkdir(parents=True, exist_ok=True)
         self._run_tool(
             [
                 colmap, "model_converter",
@@ -371,8 +450,13 @@ class Pipeline:
 
         self._align_model(colmap)
 
-    def _model_weight(self, path: Path) -> int:
-        return sum(file.stat().st_size for file in path.iterdir() if file.is_file())
+    @staticmethod
+    def _binary_count(path: Path) -> int:
+        with path.open("rb") as handle:
+            header = handle.read(8)
+        if len(header) != 8:
+            raise ValueError(f"COLMAP 文件不完整：{path.name}")
+        return int.from_bytes(header, "little")
 
     @staticmethod
     def _gpu_flag() -> str:
@@ -391,21 +475,24 @@ class Pipeline:
         Aerial grids are connected by flight order (sequential) and cross-flight
         links come from the vocabulary tree. Indoors the vocabulary tree is the
         only affordable way to match *thousands* of photos that have no ordering
-        at all — but for a single room (a few hundred photos) exhaustive
-        matching is affordable and connects far more reliably, so that is what
-        "auto" picks when no vocabulary tree is configured.
+        at all. For small overlapping indoor captures, exhaustive matching also
+        checks every pair across recording boundaries.
         """
         colmap = os.environ.get("THREEDGS_COLMAP_BIN", "colmap")
         vocab = os.environ.get("THREEDGS_VOCAB_TREE", "").strip()
         matcher = str(self.params.get("matcher") or "auto").lower()
         gpu = self._gpu_flag()
 
-        def vocab_cmd() -> list[str]:
+        def vocab_commands() -> list[list[str]]:
+            # COLMAP 3.11's combined matcher may corrupt SQLite while retrieving
+            # descriptors and writing matches concurrently (colmap/colmap#2720).
+            # Finish retrieval before the matching process opens the database.
             return [
-                colmap, "vocab_tree_matcher",
-                "--database_path", str(database),
-                "--VocabTreeMatching.vocab_tree_path", vocab,
-                "--SiftMatching.use_gpu", gpu,
+                [colmap, "vocab_tree_retriever", "--database_path", str(database),
+                 "--vocab_tree_path", vocab, "--num_images", "100"],
+                [colmap, "matches_importer", "--database_path", str(database),
+                 "--match_list_path", str(self.output_dir / "vocab_pairs.txt"),
+                 "--match_type", "pairs", "--SiftMatching.use_gpu", gpu],
             ]
 
         def sequential_cmd() -> list[str]:
@@ -427,19 +514,24 @@ class Pipeline:
                 raise RuntimeError(
                     "选择了 vocab_tree 匹配，但没有配置 THREEDGS_VOCAB_TREE（vocab_tree.bin 的路径）"
                 )
-            return [vocab_cmd()]
+            return vocab_commands()
         if matcher == "sequential":
             return [sequential_cmd()]
         if matcher == "exhaustive":
             return [exhaustive_cmd()]
 
-        if self.kind == "outdoor":
+        ordered_video = len(self.photos) > EXHAUSTIVE_MAX_PHOTOS and all(
+            photo["file"].startswith("Video_") for photo in self.photos
+        )
+        if self.kind == "outdoor" or ordered_video:
             commands = [sequential_cmd()]
             if vocab:
-                commands.append(vocab_cmd())
+                commands.extend(vocab_commands())
             return commands
+        if self.params.get("joint_task") and len(self.photos) <= EXHAUSTIVE_MAX_PHOTOS:
+            return [exhaustive_cmd()]
         if vocab:
-            return [vocab_cmd()]
+            return vocab_commands()
         if len(self.photos) <= EXHAUSTIVE_MAX_PHOTOS:
             log(
                 f"[info] 未配置 vocab tree，室内 {len(self.photos)} 张照片 → 用 exhaustive_matcher "
@@ -477,21 +569,63 @@ class Pipeline:
         self.stage("sfm_align", 1.0, "已对齐到 ENU 地理坐标")
 
     def _reuse_model(self) -> bool:
-        """Reuse an earlier run's poses (used when retrying a single block)."""
-        if self.reuse_dir is None:
-            return False
-        for candidate in ("sparse_geo", "sparse_txt"):
-            source = self.reuse_dir / candidate
-            if (source / "cameras.txt").exists() and (source / "images.txt").exists():
-                target = self.output_dir / "sparse_txt"
-                shutil.copytree(source, target, dirs_exist_ok=True)
-                self.model_dir = target
-                self.aligned = candidate == "sparse_geo"
-                gps = self.reuse_dir / "gps.txt"
-                if gps.exists():
-                    shutil.copy2(gps, self.output_dir / "gps.txt")
-                return True
+        """Load the requested pose solution before splitting it into training blocks."""
+        pose_count = self.params.get("reuse_pose_variant_count")
+        if pose_count is not None:
+            if type(pose_count) is not int or pose_count < 1 or self.reuse_dir is None:
+                raise ValueError("复用位姿版本需要来源任务和有效的位姿数")
+            self._reuse_pose_variant(self.reuse_dir, pose_count)
+            return True
+        source = splat.reusable_text_model(self.reuse_dir) if self.reuse_dir else None
+        if source is not None:
+            target = self.output_dir / source.name
+            shutil.copytree(source, target, dirs_exist_ok=True)
+            self.model_dir = target
+            for component in sorted((source.parent / "pose_components").glob("*/images.txt")):
+                target_component = self.output_dir / "pose_components" / component.parent.name
+                shutil.copytree(component.parent, target_component, dirs_exist_ok=True)
+                self.additional_models.append(target_component)
+            self.aligned = source.name == "sparse_geo"
+            gps = source.parent / "gps.txt"
+            if gps.exists():
+                shutil.copy2(gps, self.output_dir / "gps.txt")
+            return True
+        if self.params.get("require_reused_poses"):
+            raise ValueError("指定的来源位姿已不可用，请重新选择位姿来源")
         return False
+
+    def _reuse_pose_variant(self, previous: Path, count: int) -> None:
+        source = previous / "pose_variants" / str(count)
+        if not (source / "images.txt").is_file():
+            raise FileNotFoundError(f"来源任务缺少指定的 {count} 帧位姿版本")
+        previous_plan = json.loads((previous.parent / "plan.json").read_text(encoding="utf-8"))
+        # Removing unregistered frames renumbers the JPEGs. Match by stable photo
+        # ID so each camera still sees the same image as in the source solution.
+        current = {p["id"]: p["file"] for p in self.photos}
+        renamed = {p["file"]: current[p["id"]] for p in previous_plan["photos"] if p["id"] in current}
+        target = self.output_dir / "sparse_txt"
+        target.mkdir(parents=True, exist_ok=True)
+        seen: set[str] = set()
+        with (source / "images.txt").open(encoding="utf-8") as poses, (
+            target / "images.txt"
+        ).open("w", encoding="utf-8", newline="\n") as dest:
+            for line in poses:
+                if line.startswith("#") or not line.strip():
+                    dest.write(line)
+                    continue
+                fields = line.rstrip().split(maxsplit=9)
+                name = renamed.get(fields[-1])
+                observations = next(poses, None)
+                if len(fields) != 10 or name is None or name in seen or observations is None:
+                    raise ValueError("来源位姿与训练输入的图像不匹配")
+                seen.add(name)
+                dest.write(" ".join([*fields[:9], name]) + "\n")
+                dest.write(observations)
+        if len(seen) != count or seen != set(current.values()):
+            raise ValueError(f"需要 {count} 张有位姿的训练输入，实际匹配 {len(seen)} 张")
+        for file in ("cameras.txt", "points3D.txt"):
+            shutil.copy2(source / file, target / file)
+        self.model_dir = target
 
     def _mock_sfm(self) -> None:
         """Walk the same stage sequence without COLMAP, writing a real text model."""
@@ -518,7 +652,7 @@ class Pipeline:
                 )
                 entries.append(
                     (
-                        Path(name).name,
+                        name,
                         (
                             center[0] + offset[0],
                             center[1] + offset[1],
@@ -543,11 +677,34 @@ class Pipeline:
     def _split(self) -> None:
         assert self.model_dir is not None
         total = max(1, len(self.blocks))
+        components = {}
+        if self.additional_models:
+            for model in [self.model_dir, *self.additional_models]:
+                components[model] = set(splat.camera_centers(model, full_names=True))
         for index, block in enumerate(self.blocks):
-            names = [Path(name).name for name in (block.get("photos") or [])]
+            names = block.get("photos") or []
             target = self._block_dir(block["key"]) / "sparse"
             try:
-                info = splat.write_colmap_subset_model(self.model_dir, target, names)
+                model = self.model_dir
+                if components:
+                    model = max(components, key=lambda path: len(components[path].intersection(names)))
+                self.block_pose_sources[block["key"]] = model
+                info = splat.write_colmap_subset_model(model, target, names)
+                if self.params.get("joint_task"):
+                    centers = splat.camera_centers(target, full_names=True)
+                    self._center_cache[str(target)] = centers
+                    coverage = {}
+                    for photo in self.photos:
+                        group = str(photo.get("checkpoint_id"))
+                        counts = coverage.setdefault(group, {"input": 0, "registered": 0})
+                        counts["input"] += 1
+                        name = photo["file"]
+                        if name in centers or (self.mock and Path(name).name in centers):
+                            counts["registered"] += 1
+                    info["checkpoint_coverage"] = coverage
+                    missing = [key for key, counts in coverage.items() if not counts["registered"]]
+                    if missing:
+                        raise ValueError("以下点位没有进入同一个位姿模型：" + "、".join(missing))
                 self.block_stats[block["key"]] = {"model": info}
             except (ValueError, FileNotFoundError) as exc:
                 self.failed.append(block["key"])
@@ -563,6 +720,33 @@ class Pipeline:
             )
 
     # ------------------------------------------------------------ 4. train
+
+    def _joint_geometry(self, block: dict) -> bool:
+        return bool(self.params.get("joint_task") or
+                    (self.params.get("joint_checkpoint") and block.get("checkpoint_id") is not None))
+
+    def _training_sparse(self, colmap: str, block: dict) -> Path:
+        key = block["key"]
+        sparse = self._block_dir(key) / "sparse"
+        if not self._joint_geometry(block):
+            return sparse
+        stats = self.block_stats[key]["model"]
+        filtered = sparse.with_name("sparse_filtered")
+        filtered.mkdir(exist_ok=True)
+        self._run_tool(
+            [colmap, "point_filtering", "--input_path", str(sparse), "--output_path", str(filtered),
+             "--min_track_len", "3" if stats["images"] >= 3 else "2",
+             "--max_reproj_error", "4", "--min_tri_angle", "1.5"],
+            label=f"{block['name']} 多视角几何检查",
+        )
+        count = self._binary_count(filtered / "points3D.bin")
+        if self._binary_count(filtered / "images.bin") != stats["images"] or count == 0:
+            raise BlockFailed("多视角检查未保留有效的相机和三维点，请检查拍摄视角和画面重叠")
+        stats["filtered_points"] = count
+        message = f"多视角几何检查：保留 {stats['images']} 个位姿，初始三维点 {stats['points']} → {count}"
+        log(message)
+        self._write_block_log(key, message + "\n")
+        return filtered
 
     def _train_blocks(self) -> None:
         for index, block in enumerate(self.blocks):
@@ -596,11 +780,12 @@ class Pipeline:
             colmap = os.environ.get("THREEDGS_COLMAP_BIN", "colmap")
             self.block_stage(index, "block_undistort", 0.0, f"{block['name']}：去畸变 / 生成训练输入")
             try:
+                training_sparse = self._training_sparse(colmap, block)
                 self._run_tool(
                     [
                         colmap, "image_undistorter",
                         "--image_path", str(self.input_dir),
-                        "--input_path", str(block_dir / "sparse"),
+                        "--input_path", str(training_sparse),
                         "--output_path", str(dense),
                         "--output_type", "COLMAP",
                         "--max_image_size", str(self.params["train_resize"]),
@@ -609,6 +794,13 @@ class Pipeline:
                 )
             except RuntimeError as exc:
                 raise BlockFailed(str(exc)) from exc
+            if self.params.get("recipe") == "brush_detail":
+                self._run_tool(
+                    [colmap, "image_undistorter", "--image_path", str(self.input_dir),
+                     "--input_path", str(training_sparse), "--output_path", str(block_dir / "dense_detail"),
+                     "--output_type", "COLMAP", "--max_image_size", "2400"],
+                    label=f"{block['name']} 原片去畸变 · 2400",
+                )
             self.block_stage(index, "block_undistort", 1.0, f"{block['name']}：去畸变完成")
 
         if self.mock:
@@ -621,8 +813,40 @@ class Pipeline:
         if ply is None:
             raise BlockFailed(self._missing_ply_message(block))
         dest = block_dir / "point_cloud.ply"
+        header = splat.read_ply_header(ply)
+        required = {"x", "y", "z", "opacity", *(f"f_dc_{i}" for i in range(3)),
+                    *(f"scale_{i}" for i in range(3)), *(f"rot_{i}" for i in range(4))}
+        if header.vertex_count < 1 or required.difference(name for _, name in header.properties):
+            raise BlockFailed(f"{block['name']}：训练器未导出有效的三维高斯属性")
+        if ply.stat().st_size < header.data_offset + header.vertex_count * header.stride:
+            raise BlockFailed(f"{block['name']}：高斯点云文件被截断")
         if ply != dest:
             shutil.copy2(ply, dest)
+        chain = self.params.get("toolchain")
+        if not self.mock and chain in {"gsplat", "ooobrush"}:
+            template = toolchain.template_for("gsplat")
+            trainer = toolchain.gsplat_example_script(template)
+            if chain == "ooobrush" and (not trainer or not trainer.is_file()):
+                raise BlockFailed("OOOBrush 留出评估无法找到 gsplat simple_trainer.py")
+            if trainer and trainer.is_file():
+                quality = {"status": "unavailable"}
+                try:
+                    args = [toolchain.program(template), str(Path(__file__).with_name("finalize_gsplat.py")),
+                            "--trainer", str(trainer), "--block", str(block_dir)]
+                    if chain == "ooobrush":
+                        args.extend(["--standard-ply", "--test-every", "8", "--rasterize-mode", "classic"])
+                    elif self._joint_geometry(block):
+                        args.append("--guard-camera-space")
+                    self._run_tool(args, label="核验留出视角和预览视角")
+                except (RuntimeError, OSError) as exc:
+                    if chain == "ooobrush":
+                        raise BlockFailed(f"OOOBrush 导出后的视角检查失败：{exc}") from exc
+                    log(f"[warn] 导出后的视角检查未完成：{exc}")
+                else:
+                    report_file = block_dir / "holdout.json"
+                    summary = json.loads(report_file.read_text(encoding="utf-8"))["summary"]
+                    quality = {"status": "measured", **summary}
+                self.block_stats.setdefault(key, {})["validation"] = quality
         summary = splat.summarize_ply(dest)
         self.block_plys[key] = dest
         self.block_stats.setdefault(key, {}).update(
@@ -668,6 +892,29 @@ class Pipeline:
         iterations = int(self.params["iterations"])
         data_factor = int(self.params.get("data_factor") or 1)
 
+        if chain == "ooobrush":
+            warnings = toolchain.diagnose(template, toolchain=chain)
+            if warnings:
+                raise BlockFailed("；".join(warnings))
+            args = [sys.executable, str(Path(__file__).with_name("train_ooobrush.py")),
+                    "--source", str(dense), "--result", str(model_dir), "--iterations", str(iterations),
+                    "--executable", toolchain.program(template)]
+            self._write_block_log(key, "[exec] " + subprocess.list2cmdline(args) + "\n")
+            try:
+                self._run_tool(args, label="OOOBrush 训练")
+                if self.params.get("recipe") == "brush_detail":
+                    self.block_stage(index, "block_training", 0.9, f"{block['name']}：原片精调 10,000 步")
+                    refine = [toolchain.program(toolchain.template_for("gsplat")),
+                              str(Path(__file__).with_name("refinement") / "train.py"),
+                              "--steps", "10000", "--source", str(model_dir / "ply" / f"point_cloud_{iterations-1}.ply"),
+                              "--dense", str(dense), "--high", str(dense.parent / "dense_detail"),
+                              "--originals", str(self.input_dir), "--out", str(model_dir / "refinement")]
+                    self._write_block_log(key, "[exec] " + subprocess.list2cmdline(refine) + "\n")
+                    self._run_tool(refine, label="原片精调")
+            except (OSError, RuntimeError) as exc:
+                raise BlockFailed(str(exc)) from exc
+            return
+
         if not template:
             # The doc's own wording: 未设置 THREEDGS_GSPLAT_COMMAND — and the
             # reminder that 「工具链」 decides which of the two is read.
@@ -678,6 +925,13 @@ class Pipeline:
             )
 
         try:
+            if chain == "gsplat":
+                template = toolchain.gsplat_strategy_template(template, self.params["gsplat_strategy"])
+            if chain == "gsplat" and self._joint_geometry(block):
+                template = toolchain.joint_depth_template(template)
+            if (chain == "gsplat" and data_factor > 1 and "{data_factor}" in template
+                    and toolchain.gsplat_example_script(template)):
+                prepare_downsampled_images(dense, data_factor)
             command = toolchain.render(
                 template,
                 {
@@ -725,10 +979,11 @@ class Pipeline:
                 continue
             # One progress update per integer percent: the bar moves smoothly and
             # neither the log nor the backend's progress handler drowns in tqdm.
-            if int(percent) != last_percent:
-                last_percent = int(percent)
-                print(line, end="", flush=True)
-                self._write_block_log(key, line)
+            if int(percent) == last_percent:
+                continue
+            last_percent = int(percent)
+            print(line, end="", flush=True)
+            self._write_block_log(key, line)
             self.block_stage(
                 index,
                 "block_training",
@@ -745,6 +1000,8 @@ class Pipeline:
         and gsplat does not write one at all unless --save_ply is passed.
         """
         chain = toolchain.normalize_toolchain(self.params.get("toolchain"))
+        if chain == "ooobrush":
+            return f"{block['name']}：OOOBrush 缺少与最终迭代对应的标准 PLY"
         if chain == "gsplat":
             hint = (
                 "gsplat 默认 save_ply=False：命令模板里必须有 --save_ply 和 --ply_steps {iterations}"
@@ -755,15 +1012,24 @@ class Pipeline:
         return f"{block['name']}：训练结束但没有找到 .ply 点云产物 —— ply 必须落在 {{model}} 目录内；{hint}"
 
     def _find_ply(self, block_dir: Path) -> Path | None:
-        """Newest ply under the block directory.
-
-        Every toolchain parks its output somewhere different — gsplat writes
-        ``ply/point_cloud_29999.ply`` below ``--result_dir``, the original 3DGS
-        writes ``point_cloud/iteration_30000/point_cloud.ply``, the mock
-        pipeline writes straight into the block directory — so the scan is a
-        recursive newest-wins search instead of a fixed path.
-        """
-        candidates = list(block_dir.rglob("*.ply"))
+        """Search the trainer's output, excluding SfM or stereo point clouds."""
+        if self.mock:
+            path = block_dir / "point_cloud.ply"
+            return path if path.is_file() else None
+        model = block_dir / "gs_model"
+        if self.params.get("recipe") == "brush_detail":
+            final = model / "refinement" / "point_cloud_10000.ply"
+            return final if final.is_file() else None
+        steps = int(self.params["iterations"])
+        if self.params["toolchain"] in {"gsplat", "ooobrush"}:
+            final = model / "ply" / f"point_cloud_{steps - 1}.ply"
+        else:
+            final = model / "point_cloud" / f"iteration_{steps}" / "point_cloud.ply"
+        if final.is_file():
+            return final
+        if self.params["toolchain"] == "ooobrush":
+            return None
+        candidates = list(model.rglob("*.ply"))
         if not candidates:
             return None
         return max(candidates, key=lambda path: path.stat().st_mtime)
@@ -780,6 +1046,9 @@ class Pipeline:
             shutil.copy2(plys[0], merged)
             summary = splat.summarize_ply(merged)
             self.stage("merge", 1.0, f"只有 1 个训练块，直接输出 {merged.name}")
+        elif len({self.block_pose_sources.get(key) for key in self.block_plys}) > 1:
+            self.stage("merge", 1.0, "点位位于不同的 COLMAP 坐标系，保留独立点云供手动摆放")
+            return
         elif self.params.get("merge_blocks", True):
             self.stage("merge", 0.0, f"合并 {len(plys)} 个训练块的点云（同坐标系，直接拼接）")
             try:
@@ -820,8 +1089,20 @@ class Pipeline:
                     "block_key": key,
                     "block_name": block["name"],
                     "merged": False,
+                    **({"validation": stats["validation"]} if "validation" in stats else {}),
                 }
             )
+            if not self.mock and self.params.get("toolchain") == "ooobrush":
+                provenance = self._block_dir(key) / "gs_model/ooobrush/provenance.json"
+                items.append({"kind": "provenance", "name": "OOOBrush provenance.json",
+                              "path": provenance.relative_to(self.output_dir).as_posix(),
+                              "size_bytes": provenance.stat().st_size, "block_key": key})
+                if self.params.get("recipe") == "brush_detail":
+                    for filename in ("config.json", "schedule.json", "progress.jsonl"):
+                        report = self._block_dir(key) / "gs_model" / "refinement" / filename
+                        items.append({"kind": "provenance", "name": f"Refinement {filename}",
+                                      "path": report.relative_to(self.output_dir).as_posix(),
+                                      "size_bytes": report.stat().st_size, "block_key": key})
         return items
 
     # ------------------------------------------------------------ 6. export
@@ -836,15 +1117,11 @@ class Pipeline:
             cache_key = str(sparse)
             if cache_key not in self._center_cache:
                 try:
-                    self._center_cache[cache_key] = splat.camera_centers(sparse)
+                    self._center_cache[cache_key] = splat.camera_centers(sparse, full_names=True)
                 except Exception:
                     self._center_cache[cache_key] = {}
             centers = self._center_cache[cache_key]
-            points = [
-                centers[Path(name).name]
-                for name in (block.get("photos") or [])
-                if Path(name).name in centers
-            ]
+            points = list(centers.values())
             center = (
                 [sum(point[axis] for point in points) / len(points) for axis in range(3)]
                 if points
@@ -858,6 +1135,8 @@ class Pipeline:
                     "part_index": block.get("part_index", 0),
                     "part_total": block.get("part_total", 1),
                     "checkpoint_id": block.get("checkpoint_id"),
+                    "pose_component": self.block_pose_sources[key].relative_to(self.output_dir).as_posix()
+                                      if key in self.block_pose_sources else None,
                     "photo_count": len(block.get("photos") or []),
                     "gaussians": stats.get("gaussians", 0),
                     "ply": self.block_plys[key].relative_to(self.output_dir).as_posix(),
@@ -876,7 +1155,10 @@ class Pipeline:
         model_images = 0
         if self.model_dir is not None:
             try:
-                model_images = len(splat.camera_centers(self.model_dir))
+                registered = set()
+                for model in [self.model_dir, *self.additional_models]:
+                    registered.update(splat.camera_centers(model, full_names=True))
+                model_images = len(registered)
             except Exception:
                 model_images = 0
 
@@ -899,15 +1181,15 @@ class Pipeline:
                 "name": self.plan.get("task_name"),
                 "kind": self.kind,
             },
-            "coordinate_system": "enu_metres" if self.aligned else "colmap_world",
+            "coordinate_system": "enu_metres" if self.aligned and not self.additional_models else "colmap_world",
             # Same poses for every block — this is why merging is a plain join.
-            "shared_poses": True,
+            "shared_poses": len({self.block_pose_sources.get(key) for key in self.block_plys}) <= 1,
             "photo_count": len(self.photos),
             "sfm": {"model_images": model_images, "source": "reused" if self.reuse_dir else "computed"},
             "alignment": {
                 "method": "rtk_enu" if self.aligned else "none",
                 "reference_images": self.gps_images,
-                "applied": self.aligned,
+                "applied": self.aligned and not self.additional_models,
             },
             "blocks": blocks,
             "merged": (
@@ -948,6 +1230,8 @@ class Pipeline:
                     "gaussians": block["gaussians"],
                     "ply": block["ply"],
                     "status": "succeeded",
+                    "sfm": self.block_stats[block["key"]].get("model"),
+                    "validation": self.block_stats[block["key"]].get("validation"),
                 }
                 for block in transforms["blocks"]
             ],
@@ -997,6 +1281,12 @@ class Pipeline:
 
     def execute(self) -> int:
         self._prepare()
+        if not self.mock and self.params.get("recipe") == "brush_detail":
+            self._run_tool(
+                [toolchain.program(toolchain.template_for("gsplat")),
+                 str(Path(__file__).with_name("refinement") / "train.py"), "--check-runtime"],
+                label="检查 CUDA 原片精调环境",
+            )
         self._sfm()
         self._split()
         self._train_blocks()

@@ -1,3 +1,4 @@
+import { VideoList } from '../../components/VideoList'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Card, ErrorBox, ProgressBar, Spinner, useAsync, usePolling } from '../../components/common'
@@ -24,6 +25,7 @@ const VERDICT_TONE: Record<string, 'ok' | 'warn' | 'bad'> = {
   ok: 'ok',
   risky: 'warn',
   failed: 'bad',
+  error: 'bad',
 }
 
 function statusTone(status: CheckpointReviewStatus): 'ok' | 'warn' | 'bad' | 'neutral' {
@@ -58,6 +60,7 @@ function SolvePanel({
 
   const status = summary?.status ?? 'none'
   const running = status === 'queued' || status === 'running'
+  const waitingForVideos = detail.videos.some(v => v.status !== 'ready' && v.status !== 'replaced')
   const tooFewPhotos = detail.usable_photos < 12
   const etaSeconds = summary?.eta_s ?? null
   const etaText =
@@ -102,7 +105,7 @@ function SolvePanel({
           ) : null}
           <button
             className="btn btn-primary"
-            disabled={busy || running || tooFewPhotos || !detail.can_operate}
+            disabled={busy || running || waitingForVideos || tooFewPhotos || !detail.can_operate}
             onClick={() => void start()}
           >
             {summary && status === 'done' ? t('admin.solve.rerun') : t('admin.solve.run')}
@@ -153,8 +156,8 @@ function SolvePanel({
                 <div>
                   <div className="small muted">{t('admin.solve.score')}</div>
                   <div style={{ fontSize: 32, fontWeight: 700 }}>
-                    {report.score}
-                    <span className="small muted"> / 100</span>
+                    {report.score ?? t('admin.solve.unscored')}
+                    {report.score !== null && <span className="small muted"> / 100</span>}
                   </div>
                 </div>
                 <Badge tone={VERDICT_TONE[report.verdict] ?? 'neutral'}>
@@ -164,7 +167,7 @@ function SolvePanel({
               </div>
 
               {/* 每项指标 + 好坏程度 */}
-              <div className="table-wrap" style={{ marginTop: 12 }}>
+              {report.score !== null && <div className="table-wrap" style={{ marginTop: 12 }}>
                 <table>
                   <thead>
                     <tr>
@@ -202,7 +205,7 @@ function SolvePanel({
                     </tr>
                   </tbody>
                 </table>
-              </div>
+              </div>}
 
               <div className="row" style={{ marginTop: 12 }}>
                 <button className="btn btn-ghost" onClick={() => setShowAdvice((value) => !value)}>
@@ -323,7 +326,7 @@ export default function AdminCheckpointReviews() {
       if (detail) void refreshDetail(detail.checkpoint_id)
     },
     3000,
-    Boolean(detail) && solving,
+    Boolean(detail && (solving || detail.videos.some(v => ['queued', 'processing'].includes(v.status)))),
   )
 
   async function open(item: CheckpointReviewItem) {
@@ -397,7 +400,7 @@ export default function AdminCheckpointReviews() {
                 <th>{t('admin.review.col.task')}</th>
                 <th>{t('admin.review.col.checkpoint')}</th>
                 <th>{t('admin.review.col.volunteer')}</th>
-                <th>{t('admin.review.col.photos')}</th>
+                <th>{t('video.materials')}</th>
                 <th>{t('admin.review.col.solve')}</th>
                 <th>{t('admin.review.col.submitted')}</th>
                 <th>{t('admin.review.col.actions')}</th>
@@ -415,7 +418,7 @@ export default function AdminCheckpointReviews() {
                   </td>
                   <td>{item.volunteer ?? '-'}</td>
                   <td>
-                    {t('admin.review.photos', {
+                    {item.video_count ? t('video.count', { count: item.video_count }) : t('admin.review.photos', {
                       usable: item.usable_photos,
                       required: item.required,
                     })}
@@ -469,7 +472,7 @@ export default function AdminCheckpointReviews() {
               {' · '}
               {detail.volunteer ?? '-'}
               {' · '}
-              {t('admin.review.photos', { usable: detail.usable_photos, required: detail.required })}
+              {detail.video_count ? t('video.count', { count: detail.video_count }) : t('admin.review.photos', { usable: detail.usable_photos, required: detail.required })}
               {detail.attempt > 1 ? ` · ${t('volunteer.board.attempt', { count: detail.attempt })}` : ''}
             </p>
             {!detail.can_operate ? (
@@ -484,11 +487,23 @@ export default function AdminCheckpointReviews() {
             ) : null}
             {detail.find_hint ? <p className="small muted">{detail.find_hint}</p> : null}
 
+            {detail.videos.length > 0 && <><h3>{t('video.originals')}</h3>
+              <VideoList videos={detail.videos} onReplace={detail.can_operate ? async (failed, ready) => {
+                try {
+                  await api.replaceVideo(detail.checkpoint_id, failed, ready)
+                  await refreshDetail(detail.checkpoint_id)
+                } catch (err) { setActionError(err) }
+              } : undefined} onRetry={detail.can_operate ? async id => {
+                try {
+                  await api.retryVideo(detail.checkpoint_id, id)
+                  await refreshDetail(detail.checkpoint_id)
+                } catch (err) { setActionError(err) }
+              } : undefined} /></>}
             <div className="workflow-photos">
               {detail.photos.map((photo) => (
                 <div className="workflow-photo" key={photo.id}>
                   <a href={photo.preview_url || '#'} target="_blank" rel="noreferrer">
-                    <img src={photo.thumb_url || ''} alt={photo.original_filename} />
+                    <img src={photo.thumb_url || ''} alt={photo.original_filename} loading="lazy" />
                   </a>
                   <span className="small">{photo.original_filename}</span>
                   <Badge tone={statusTone('submitted')}>{t(`status.${photo.status}` as never)}</Badge>
@@ -502,6 +517,11 @@ export default function AdminCheckpointReviews() {
                 </div>
               ))}
             </div>
+            {detail.photos.length < detail.legacy_photo_count && (
+              <Link className="btn btn-ghost" to={`/admin/photos?task_id=${detail.task_id}&checkpoint_id=${detail.checkpoint_id}`}>
+                {t('admin.review.allPhotos', { count: detail.legacy_photo_count })}
+              </Link>
+            )}
           </Card>
 
           <SolvePanel

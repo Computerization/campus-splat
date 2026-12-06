@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Iterable
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select, update
@@ -690,8 +690,74 @@ def _read_log(rel_path: str | None, tail: int) -> tuple[list[str], int]:
     return lines[-tail:], len(lines)
 
 
+_REVIEW_TYPES = {"validation_image": {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"},
+                 "comparison_image": {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"},
+                 "comparison_video": {".mp4": "video/mp4"}}
+
+
+def _review_media(run: TrainingRun) -> dict[str, tuple[Path, str, str, str]]:
+    """Join DB artifacts to this run's on-disk manifest and enforce its output boundary."""
+    registered = {(a.get("kind"), a.get("path")) for a in run.artifacts or []
+                  if isinstance(a, dict) and a.get("kind") in _REVIEW_TYPES}
+    if not registered or not run.output_path:
+        return {}
+    try:
+        output_rel = Path(run.output_path)
+        if output_rel.is_absolute() or ".." in output_rel.parts or not output_rel.parts:
+            return {}
+        root = storage.resolve(run.output_path)
+        if root != config.DATA_DIR.resolve() / output_rel:
+            return {}
+        manifest = (root / "manifest.json").resolve()
+        if manifest.parent != root:
+            return {}
+        entries = json.loads(manifest.read_text(encoding="utf-8"))["artifacts"]
+        media = {}
+        seen = set()
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            kind = entry.get("kind")
+            if kind not in _REVIEW_TYPES:
+                continue
+            rel = entry.get("path")
+            if not isinstance(rel, str) or not rel or any(c in rel for c in (":", "\\", "\x00")):
+                continue
+            path = Path(rel)
+            if path.is_absolute() or ".." in path.parts:
+                continue
+            filename = path.name
+            key = filename.casefold()
+            if key in seen:
+                media.pop(key, None)
+                continue
+            seen.add(key)
+            db_path = f"{run.output_path}/{rel}"
+            mime = _REVIEW_TYPES[kind].get(path.suffix.lower())
+            if not mime or (kind, db_path) not in registered:
+                continue
+            actual = (root / path).resolve()
+            if actual.is_relative_to(root) and actual.name == filename and actual.is_file():
+                media[key] = (actual, mime, kind, db_path)
+        return media
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, HTTPException):
+        return {}
+
+
 def _run_detail(run: TrainingRun) -> TrainingRunDetailOut:
     base = stats.to_training_out(run)
+    media = {(kind, db_path): path.name for path, _, kind, db_path in _review_media(run).values()}
+    if base.artifacts:
+        artifacts = []
+        for item in base.artifacts:
+            if isinstance(item, dict):
+                item = item.copy()
+                item.pop("review_filename", None)
+                filename = media.get((item.get("kind"), item.get("path")))
+                if filename:
+                    item["review_filename"] = filename
+            artifacts.append(item)
+        base.artifacts = artifacts
     return TrainingRunDetailOut(
         **base.model_dump(),
         blocks=[TrainingBlockOut.model_validate(block) for block in run.blocks],
@@ -718,19 +784,30 @@ def training_queue(db: OrmSession = Depends(get_db)) -> dict:
 
 @router.get("/training/preflight", response_model=TrainingPreflightOut)
 def training_preflight(
+    request: Request,
     task_id: int = Query(..., ge=1),
+    reuse_run_id: int | None = Query(default=None, ge=1),
+    recipe: str | None = Query(default=None, pattern="^(custom|brush_detail)$"),
+    use_source_registered: bool = False,
+    joint_checkpoint: bool = False,
+    joint_task: bool = False,
+    video_frame_limit: int = Query(default=0, ge=0),
     block_max_photos: int = Query(
         default=int(config.TRAINING_DEFAULTS["block_max_photos"]), ge=20, le=5000
     ),
     # The trainer parameters the admin has on screen: the preflight checks the
     # command template of *that* toolchain (docs/training-toolchain.md §二).
-    toolchain: str = Query(default=str(config.TRAINING_DEFAULTS["toolchain"]), pattern="^(3dgs|gsplat)$"),
+    toolchain: str = Query(default=str(config.TRAINING_DEFAULTS["toolchain"]), pattern="^(3dgs|gsplat|ooobrush)$"),
+    gsplat_strategy: str = Query(default="configured", pattern="^(configured|mcmc)$"),
     # gsplat's image downsampling: 1 = full size, 2/4 = the doc's VRAM levers
     data_factor: int = Query(default=1, ge=1, le=4),
     iterations: int = Query(default=int(config.TRAINING_DEFAULTS["iterations"]), ge=1000, le=200000),
     db: OrmSession = Depends(get_db),
 ) -> TrainingPreflightOut:
     """Show the block plan (and the risks) before committing to a run."""
+    if recipe is None:
+        legacy_controls = set(config.TRAINING_DEFAULTS).intersection(request.query_params)
+        recipe = "custom" if legacy_controls else "brush_detail"
     if data_factor not in (1, 2, 4):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "图像降采样只能是 1 / 2 / 4")
     try:
@@ -738,9 +815,16 @@ def training_preflight(
             db,
             task_id=task_id,
             block_max_photos=block_max_photos,
+            reuse_run_id=reuse_run_id,
             params={
+                "recipe": recipe,
                 "block_max_photos": block_max_photos,
+                "use_source_registered": use_source_registered,
+                "joint_checkpoint": joint_checkpoint,
+                "joint_task": joint_task,
+                "video_frame_limit": video_frame_limit,
                 "toolchain": toolchain,
+                "gsplat_strategy": gsplat_strategy,
                 "data_factor": data_factor,
                 "iterations": iterations,
             },
@@ -777,11 +861,12 @@ def create_training_run(
     if payload.task_id is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "请选择要重建的任务")
 
-    params = payload.params.model_dump() if payload.params is not None else None
+    params = payload.params.model_dump(exclude_unset=True) if payload.params is not None else None
     try:
         run = training.create_run(
             db,
             task_id=payload.task_id,
+            reuse_run_id=payload.reuse_run_id,
             name=payload.name,
             params=params,
             created_by=session.nickname or "admin",
@@ -1065,12 +1150,26 @@ def training_preview(
 
     # Merged clouds first, then this run's blocks, then the reference runs.
     scenes.sort(key=lambda scene: (not scene.merged, scene.is_reference, scene.name))
+    initial_camera = None
+    if run.output_path:
+        for scene in scenes:
+            if scene.is_reference or not scene.block_key:
+                continue
+            try:
+                model = storage.resolve(run.output_path) / "blocks" / scene.block_key / "sparse"
+                pose = splat.preview_camera(model)
+            except (OSError, ValueError):
+                continue
+            if pose:
+                initial_camera = {**pose, "scene_key": scene.key}
+                break
     return TrainingPreviewOut(
         run_id=run.id,
         name=run.name,
         status=run.status,
         coordinate_system=_coordinate_system(run),
         scenes=scenes,
+        initial_camera=initial_camera,
     )
 
 
@@ -1259,6 +1358,20 @@ def update_training_transforms(
     }
 
 
+@router.get("/training/{run_id}/review-media/{filename}")
+def training_review_media(
+    run_id: int, filename: str, session: AuthSession = Depends(require_admin),
+    db: OrmSession = Depends(get_db),
+) -> FileResponse:
+    run = db.get(TrainingRun, run_id)
+    found = _review_media(run).get(filename.casefold()) if run else None
+    if found is None or found[0].name != filename:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "验收附件不存在")
+    path, mime, _, _ = found
+    return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, no-cache",
+                        "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"})
+
+
 @router.get("/training/{run_id}/artifacts/{filename}")
 def training_artifact(
     run_id: int,
@@ -1340,7 +1453,7 @@ def purge_photos(
     than shuffling them around. Photos are what is deleted — the tasks,
     checkpoints and their shot counts stay exactly as they are.
     """
-    query = select(Photo)
+    query = select(Photo).where(Photo.source_video_id.is_(None))
     if task_id is not None:
         query = query.where(Photo.task_id == task_id)
     photos = db.execute(query).scalars().all()
@@ -1369,6 +1482,10 @@ def purge_photos(
     }
     orphans = 0
     for path in sorted(config.UPLOAD_DIR.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+        components = path.relative_to(config.UPLOAD_DIR).parts
+        if len(components) >= 3 and components[2] == "videos":
+            # Raw recordings, published frames, and in-flight extraction directories.
+            continue
         if path.is_dir():
             try:
                 if not any(path.iterdir()):

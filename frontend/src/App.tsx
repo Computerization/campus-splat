@@ -14,6 +14,7 @@ import AdminTraining from './pages/admin/AdminTraining'
 import AdminCheckpointReviews from './pages/admin/AdminCheckpointReviews'
 import AdminVolunteers from './pages/admin/AdminVolunteers'
 import VolunteerBoard from './pages/volunteer/VolunteerBoard'
+import VolunteerCaptureGuide from './pages/volunteer/VolunteerCaptureGuide'
 import VolunteerCheckpoint from './pages/volunteer/VolunteerCheckpoint'
 import VolunteerJoin from './pages/volunteer/VolunteerJoin'
 import VolunteerMine from './pages/volunteer/VolunteerMine'
@@ -64,8 +65,10 @@ export default function App() {
           </RequireVolunteer>
         }
       />
+      <Route path="/v/guide" element={<VolunteerCaptureGuide />} />
+      <Route path="/v/checkpoints/:id" element={<VolunteerCaptureGuide />} />
       <Route
-        path="/v/checkpoints/:id"
+        path="/v/checkpoints/:id/upload"
         element={
           <RequireVolunteer>
             <VolunteerCheckpoint />

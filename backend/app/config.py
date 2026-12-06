@@ -60,7 +60,7 @@ SUPER_ADMIN_ID = 1
 # CLI helpers default to administrator 001.
 ADMIN_PASSWORD = ADMIN_PASSWORDS[1]
 
-# Rate limit for admin login: an IP is locked out after too many failures.
+# Login failures within this window are counted per account.
 LOGIN_MAX_FAILURES = int(os.environ.get("THREEDGS_LOGIN_MAX_FAILURES", "8"))
 LOGIN_LOCKOUT_SECONDS = int(os.environ.get("THREEDGS_LOGIN_LOCKOUT_SECONDS", "300"))
 # 30 days by default — volunteers shouldn't get logged out mid-session.
@@ -71,7 +71,6 @@ ALLOWED_EXTENSIONS = {
 }
 # Phone originals are usually 3-12 MB, HEIC smaller.
 MAX_UPLOAD_MB = int(os.environ.get("THREEDGS_MAX_UPLOAD_MB", "60"))
-MAX_FILES_PER_REQUEST = int(os.environ.get("THREEDGS_MAX_FILES_PER_REQUEST", "20"))
 
 # Quality thresholds.
 #
@@ -169,7 +168,10 @@ RECON_MIN_PHOTOS = int(os.environ.get("THREEDGS_RECON_MIN_PHOTOS", "12"))
 # A room-level solve takes minutes; this is the "something is wrong" cutoff.
 RECON_TIMEOUT_S = int(os.environ.get("THREEDGS_RECON_TIMEOUT_S", str(90 * 60)))
 
+# Historical/single-stage parameter baseline. New requests without a recipe or overrides
+# select the production two-stage preset in services.training.normalize_params.
 TRAINING_DEFAULTS = {
+    "recipe": "custom",
     # 3DGS iterations per block
     "iterations": 30_000,
     # COLMAP feature extraction long side. 2000 keeps matching affordable; the
@@ -178,8 +180,10 @@ TRAINING_DEFAULTS = {
     # Training resolution (long side). 1600 is the 3DGS default and the first
     # knob to turn when a block runs out of VRAM.
     "train_resize": 1600,
-    # toolchain: 3dgs (original, most VRAM) | gsplat (about 1/5 of the VRAM)
+    # toolchain: 3dgs | gsplat | ooobrush (headless OOOBrush CLI)
     "toolchain": "3dgs",
+    "gsplat_strategy": "configured",
+    "use_source_registered": False,
     # gsplat image downsampling (--data_factor, see docs/training-toolchain.md
     # §二): the doc's first lever when a block runs out of VRAM, preferred over
     # shrinking {resolution} because it keeps the COLMAP resolution intact.
@@ -189,6 +193,9 @@ TRAINING_DEFAULTS = {
     # A checkpoint with more usable photos than this is cut into several blocks.
     # 200-600 photos per room is the safe range in the docs.
     "block_max_photos": 600,
+    "joint_checkpoint": False,
+    "joint_task": False,
+    "video_frame_limit": 0,
     # Concatenate the block point clouds into one ply (same coordinate system,
     # so this is a plain file-level join)
     "merge_blocks": True,

@@ -21,14 +21,14 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session as OrmSession
+from sqlalchemy.orm import Session as OrmSession, joinedload
 
 from .. import config
 from ..database import get_db
-from ..models import AuthSession, Checkpoint, Photo, Task, VolunteerAccount, utcnow
+from ..models import AuthSession, Checkpoint, Photo, SourceVideo, Task, VolunteerAccount, utcnow
 from ..schemas import PhotoOut, QualityOut
 from ..security import admin_scope, require_admin
-from ..services import recon, stats
+from ..services import recon, stats, video
 
 router = APIRouter(prefix="/api/admin", tags=["checkpoint review"],
                    dependencies=[Depends(admin_scope)])
@@ -124,6 +124,7 @@ def _review_out(db: OrmSession, checkpoint: Checkpoint, task: Task, session: Aut
         "volunteer": _volunteer_label(db, checkpoint.claimed_by),
         "required": checkpoint.shot_count,
         "usable_photos": _count_photos(db, checkpoint.id, usable_only=True),
+        "video_count": db.scalar(select(func.count(SourceVideo.id)).where(SourceVideo.checkpoint_id == checkpoint.id)),
         "total_photos": _count_photos(db, checkpoint.id, usable_only=False),
         "review_status": checkpoint.review_status,
         "review_note": checkpoint.review_note,
@@ -191,16 +192,22 @@ def list_checkpoint_reviews(
 @router.get("/checkpoint-reviews/{checkpoint_id}")
 def checkpoint_review_detail(
     checkpoint_id: int,
+    photo_limit: int | None = Query(default=None, ge=1),
     session: AuthSession = Depends(require_admin),
     db: OrmSession = Depends(get_db),
 ) -> dict:
     """一个点位的审核详情：照片（带质检结论）+ 试解算报告全文。"""
     checkpoint, task = _load(db, checkpoint_id)
-    photos = db.execute(
-        select(Photo).where(Photo.checkpoint_id == checkpoint.id).order_by(Photo.id)
-    ).scalars().all()
+    photos = db.scalars(
+        select(Photo).where(Photo.checkpoint_id == checkpoint.id, Photo.source_video_id.is_(None))
+        .options(joinedload(Photo.quality)).order_by(Photo.id).limit(photo_limit)
+    ).all()
     payload = _review_out(db, checkpoint, task, session)
+    payload["legacy_photo_count"] = db.scalar(select(func.count(Photo.id)).where(
+        Photo.checkpoint_id == checkpoint.id, Photo.source_video_id.is_(None)))
     payload["photos"] = [_photo_out(photo, session) for photo in photos]
+    payload["videos"] = [video.describe(clip, session) for clip in db.scalars(
+        select(SourceVideo).where(SourceVideo.checkpoint_id == checkpoint.id).order_by(SourceVideo.id))]
     payload["report"] = checkpoint.solve_report or None
     payload["shots_note"] = checkpoint.instructions
     payload["find_hint"] = checkpoint.find_hint
@@ -277,6 +284,9 @@ def solve_checkpoint(
     if checkpoint.solve_status in (recon.SOLVE_QUEUED, recon.SOLVE_RUNNING):
         raise HTTPException(status.HTTP_409_CONFLICT, "这个点位正在试解算，请等它结束")
 
+    if db.scalar(select(SourceVideo.id).where(SourceVideo.checkpoint_id == checkpoint_id,
+                                              SourceVideo.status.not_in(("ready", "replaced"))).limit(1)):
+        raise HTTPException(409, "请等待视频抽帧完成，处理失败的视频可在原视频列表重试")
     usable = _count_photos(db, checkpoint.id, usable_only=True)
     if usable < config.RECON_MIN_PHOTOS:
         raise HTTPException(
@@ -292,3 +302,40 @@ def solve_checkpoint(
     db.commit()
     recon.queue.submit(checkpoint.id)
     return _review_out(db, checkpoint, task, session)
+
+@router.post("/checkpoint-reviews/{checkpoint_id}/videos/{video_id}/retry")
+def retry_video(checkpoint_id: int, video_id: int, session: AuthSession = Depends(require_admin),
+                db: OrmSession = Depends(get_db)):
+    _write_lock(db)
+    _, task = _load(db, checkpoint_id)
+    if not _can_operate(session, task):
+        raise HTTPException(403, "只能重试自己管理的点位")
+    clip = db.get(SourceVideo, video_id)
+    if clip is None or clip.checkpoint_id != checkpoint_id:
+        raise HTTPException(404, "视频不存在")
+    if clip.status != "failed":
+        raise HTTPException(409, "只能重试处理失败的视频")
+    clip.status = "queued"
+    clip.error = None
+    db.commit()
+    video.queue.wake.set()
+    return video.describe(clip, session)
+
+
+@router.post("/checkpoint-reviews/{checkpoint_id}/videos/{video_id}/replace/{replacement_id}")
+def replace_failed_video(checkpoint_id: int, video_id: int, replacement_id: int,
+                         session: AuthSession = Depends(require_admin), db: OrmSession = Depends(get_db)):
+    _write_lock(db)
+    _, task = _load(db, checkpoint_id)
+    if not _can_operate(session, task):
+        raise HTTPException(403, "只能管理自己负责的点位")
+    clip = db.get(SourceVideo, video_id)
+    replacement = db.get(SourceVideo, replacement_id)
+    if not clip or not replacement or any(v.checkpoint_id != checkpoint_id for v in (clip, replacement)):
+        raise HTTPException(404, "未找到该点位的视频")
+    if clip.status != "failed" or replacement.status != "ready":
+        raise HTTPException(409, "请选择已完整抽帧的视频替代损坏的原片")
+    clip.status = "replaced"
+    clip.replaced_by_id = replacement.id
+    db.commit()
+    return video.describe(clip, session)

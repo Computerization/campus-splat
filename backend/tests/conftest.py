@@ -6,7 +6,7 @@ imported, otherwise tests would write into the repo's data/.
 
 from __future__ import annotations
 
-import json
+import io
 import os
 import secrets
 import sys
@@ -19,6 +19,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 TMP_DATA = Path(tempfile.mkdtemp(prefix="threedgs-test-"))
 os.environ["THREEDGS_DATA_DIR"] = str(TMP_DATA)
+os.environ["THREEDGS_UPLOAD_DIR"] = str(TMP_DATA / "uploads")
 os.environ["THREEDGS_ADMIN_PASSWORD"] = "test-password"
 os.environ["THREEDGS_TRAINING_MODE"] = "mock"
 os.environ["THREEDGS_MOCK_STEP_SECONDS"] = "0.01"
@@ -124,45 +125,50 @@ def register_volunteer(client, *, username: str | None = None) -> dict:
     return {"Authorization": f"Bearer {response.json()['token']}"}
 
 
-def submit_photos(
-    client,
-    task_id: int,
-    headers: dict,
-    *,
-    per_checkpoint: dict[int, int],
-    seed: int = 0,
-    size: tuple[int, int] = (2000, 1500),
-) -> dict:
-    """Claim the task and submit ``per_checkpoint[cp_id]`` photos for each point.
+def seed_legacy_files(headers, checkpoint_id, files, assignment_id=None):
+    """Populate historical image rows directly for migration and training tests."""
+    from fastapi import UploadFile
+    from app.database import SessionLocal
+    from app.models import AuthSession, Checkpoint, Photo, Task
+    from app.services.ingest import ingest_upload, dispatch_quality
+    from app.services.quality_jobs import result_from_photo
 
-    Returns the submission payload (``assignment`` + per-photo ``results``).
-    """
+    with SessionLocal() as db:
+        session = db.get(AuthSession, headers["Authorization"].split()[1])
+        checkpoint = db.get(Checkpoint, checkpoint_id)
+        photos = []
+        for name, content, _ in files:
+            result = ingest_upload(db, task=db.get(Task, checkpoint.task_id), checkpoint=checkpoint,
+                                   session=session, upload=UploadFile(file=io.BytesIO(content), filename=name),
+                                   assignment_id=assignment_id, commit=False)
+            if not result.photo_id:
+                raise ValueError(result.error)
+            photos.append(db.get(Photo, result.photo_id))
+        db.commit()
+        for photo in photos:
+            dispatch_quality(db, photo)
+        return [result_from_photo(p).model_dump(mode="json") for p in photos]
+
+
+def submit_photos(client, task_id, headers, *, per_checkpoint, seed=0, size=(2000, 1500)):
+    """Seed a pre-video assignment and its images for compatibility tests."""
+    from app.database import SessionLocal
+    from app.models import TaskAssignment, utcnow
+
     claim = client.post(f"/api/volunteer/tasks/{task_id}/claim", headers=headers)
     assert claim.status_code == 200, claim.text
-
-    files = []
-    manifest = []
+    assignment = claim.json()
+    results = []
     index = 0
-    for checkpoint_id, count in per_checkpoint.items():
+    for cp_id, count in per_checkpoint.items():
+        files = []
         for _ in range(count):
             index += 1
-            files.append(
-                (
-                    "files",
-                    (
-                        f"IMG_{seed + index}.jpg",
-                        jpeg_bytes(make_textured_image(size[0], size[1], seed=seed + index), quality=80),
-                        "image/jpeg",
-                    ),
-                )
-            )
-            manifest.append({"checkpoint_id": checkpoint_id})
-
-    response = client.post(
-        f"/api/volunteer/tasks/{task_id}/submit",
-        data={"manifest": json.dumps(manifest)},
-        files=files,
-        headers=headers,
-    )
-    assert response.status_code == 200, response.text
-    return response.json()
+            files.append((f"IMG_{seed + index}.jpg",
+                          jpeg_bytes(make_textured_image(*size, seed=seed + index), quality=80), "image/jpeg"))
+        results.extend(seed_legacy_files(headers, cp_id, files, assignment["id"]))
+    with SessionLocal.begin() as db:
+        row = db.get(TaskAssignment, assignment["id"])
+        row.status = "submitted"
+        row.submitted_at = row.updated_at = utcnow()
+    return {"assignment": {**assignment, "status": "submitted"}, "results": results}
